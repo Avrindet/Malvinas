@@ -34,6 +34,9 @@ jobs:
           cp -r css js _site/
           if [ -d assets ]; then cp -r assets _site/; fi
           if [ -d audio ]; then cp -r audio _site/; fi
+          # Obligatorio para Play Store (política de privacidad + vinculación TWA)
+          if [ -f privacidad.html ]; then cp privacidad.html _site/; fi
+          if [ -d .well-known ]; then cp -r .well-known _site/; fi
 
       - name: Configurar GitHub Pages
         uses: actions/configure-pages@v5
