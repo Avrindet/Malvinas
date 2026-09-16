@@ -3,6 +3,8 @@ const LEGACY_KILLS_KEY = 'malvinas-campaign-kills';
 
 export const DEFAULT_CAMPAIGN_STATS = {
   totalKills: 0,
+  totalPlayerKills: 0,
+  totalAllyKills: 0,
   totalAlliesRescued: 0,
   totalHeals: 0,
   totalRecaptures: 0,
@@ -49,6 +51,8 @@ export function createEmptyMissionStats() {
 export function recordMissionVictory(missionStats, levelId) {
   const stats = loadCampaignStats();
   stats.totalKills += missionStats.kills ?? 0;
+  stats.totalPlayerKills += missionStats.playerKills ?? 0;
+  stats.totalAllyKills += missionStats.allyKills ?? 0;
   stats.totalAlliesRescued += missionStats.alliesRescued ?? 0;
   stats.totalHeals += missionStats.heals ?? 0;
   stats.totalRecaptures += missionStats.recaptures ?? 0;
@@ -69,6 +73,8 @@ export function resetCampaignStats() {
 export function renderStatsGrid(stats, labels = {}) {
   const items = [
     { value: stats.kills ?? stats.totalKills ?? 0, label: labels.kills ?? 'BAJAS' },
+    { value: stats.playerKills ?? stats.totalPlayerKills ?? 0, label: labels.playerKills ?? 'BAJAS PROPIAS' },
+    { value: stats.allyKills ?? stats.totalAllyKills ?? 0, label: labels.allyKills ?? 'BAJAS COMPAÑEROS' },
     { value: stats.alliesRescued ?? stats.totalAlliesRescued ?? 0, label: labels.allies ?? 'RESCATES' },
     { value: stats.heals ?? stats.totalHeals ?? 0, label: labels.heals ?? 'CURADOS' },
     { value: stats.recaptures ?? stats.totalRecaptures ?? 0, label: labels.recaptures ?? 'RECAPTURAS' },

@@ -65,7 +65,13 @@ export function buildMapCache(map) {
 
   shadeMapEdges(ctx, map);
 
-  return { canvas, width, height };
+  const edgeTile = map[map.length - 1]?.[0];
+  return {
+    canvas,
+    width,
+    height,
+    edgeColor: COLORS[edgeTile] || COLORS[TILE.GRASS],
+  };
 }
 
 export function drawSkyBackground(ctx, w, h, atmosphere, time) {
@@ -235,6 +241,10 @@ export function drawAtmosphericVignette(ctx, w, h) {
 }
 
 export function drawMapCached(ctx, cache, camera, canvasW, canvasH) {
+  // Rellena el área extra visible durante el pequeño desplazamiento de
+  // cámara en móvil, para que no aparezca el cielo detrás del mapa.
+  ctx.fillStyle = cache.edgeColor || COLORS[TILE.GRASS];
+  ctx.fillRect(0, 0, canvasW, canvasH);
   ctx.drawImage(
     cache.canvas,
     camera.x, camera.y, canvasW, canvasH,

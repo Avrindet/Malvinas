@@ -30,7 +30,7 @@
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png">
   <link rel="apple-touch-icon" href="assets/icon-512.png">
 
-  <link rel="stylesheet" href="css/styles.css?v=8">>
+  <link rel="stylesheet" href="css/styles.css?v=17">
 </head>
 <body>
   <div id="game-container">
@@ -47,7 +47,9 @@
         </div>
         <div class="stats-box">
           <div><span class="stat-label">OLEADA</span> <span id="stat-wave">1</span></div>
-          <div><span class="stat-label">BAJAS</span> <span id="stat-kills">0</span></div>
+          <div><span class="stat-label">BAJAS TOTALES</span> <span id="stat-kills">0</span></div>
+          <div><span class="stat-label">BAJAS PROPIAS</span> <span id="stat-player-kills">0</span></div>
+          <div><span class="stat-label">BAJAS COMPAÑEROS</span> <span id="stat-ally-kills">0</span></div>
           <div><span class="stat-label">ALIADOS</span> <span id="stat-allies" title="">0/0</span></div>
           <div><span class="stat-label">GRANADAS</span> <span id="stat-grenades">4</span></div>
           <div><span class="stat-label">CLIMA</span> <span id="stat-weather">—</span></div>
@@ -220,6 +222,17 @@
       </div>
     </div>
 
+    <div id="exit-confirm-screen" class="overlay exit-confirm-screen" aria-hidden="true">
+      <div class="overlay-content exit-confirm-panel" role="dialog" aria-modal="true" aria-labelledby="exit-confirm-title">
+        <h1 id="exit-confirm-title">¿Salir del juego?</h1>
+        <p>La misión queda guardada automáticamente.</p>
+        <div class="overlay-actions">
+          <button id="btn-exit-cancel" type="button">Seguir jugando</button>
+          <button id="btn-exit-confirm" type="button" class="btn-secondary">Salir</button>
+        </div>
+      </div>
+    </div>
+
     <div id="ammo-shop-screen" class="overlay">
       <div class="overlay-content abono-panel ammo-shop-panel">
         <h1>Sin munición</h1>
@@ -329,6 +342,6 @@
       });
     })();
   </script>
-  <script type="module" src="js/main.js?v=8"></script>
+  <script type="module" src="js/main.js?v=12"></script>
 </body>
 </html>

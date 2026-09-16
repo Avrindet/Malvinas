@@ -1,5 +1,5 @@
 /** Service worker — PWA + actualizaciones automáticas del juego. */
-const CACHE = 'malvinas-static-v2';
+const CACHE = 'malvinas-static-v5';
 
 const PRECACHE = [
   './manifest.webmanifest',

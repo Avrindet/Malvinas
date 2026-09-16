@@ -457,17 +457,85 @@ export function checkCollision(map, x, y, radius) {
   return false;
 }
 
-export function collectSpawnPoints(map) {
+export function findNearestFreePoint(map, x, y, radius = 14) {
+  let best = null;
+  let bestDistance = Infinity;
+  const origin = worldToTile(x, y);
+  const maxRadius = 8;
+
+  for (let ring = 0; ring <= maxRadius; ring++) {
+    for (let ty = origin.ty - ring; ty <= origin.ty + ring; ty++) {
+      for (let tx = origin.tx - ring; tx <= origin.tx + ring; tx++) {
+        if (Math.max(Math.abs(tx - origin.tx), Math.abs(ty - origin.ty)) !== ring) continue;
+        if (ty < 1 || ty >= map.length - 1 || tx < 1 || tx >= map[0].length - 1) continue;
+        const point = tileCenter(tx, ty);
+        const tile = map[ty][tx];
+        if (isSolid(tile) || checkCollision(map, point.x, point.y, radius)) continue;
+        const distance = Math.hypot(point.x - x, point.y - y);
+        if (distance < bestDistance) {
+          best = point;
+          bestDistance = distance;
+        }
+      }
+    }
+    if (best) return best;
+  }
+
+  return best || tileCenter(
+    Math.max(1, Math.min(map[0].length - 2, origin.tx)),
+    Math.max(1, Math.min(map.length - 2, origin.ty)),
+  );
+}
+
+export function collectSpawnPoints(map, originX = null, originY = null) {
   const points = [];
+  const reachable = originX == null || originY == null
+    ? null
+    : collectReachableTiles(map, worldToTile(originX, originY));
+
   for (let y = 1; y < map.length - 1; y++) {
     for (let x = 1; x < map[0].length - 1; x++) {
       const tile = map[y][x];
-      if (tile === TILE.GRASS || tile === TILE.PATH || tile === TILE.SAND) {
-        points.push({ x: x * TILE_SIZE + TILE_SIZE / 2, y: y * TILE_SIZE + TILE_SIZE / 2 });
+      const key = `${x},${y}`;
+      if ((tile === TILE.GRASS || tile === TILE.PATH || tile === TILE.SAND)
+        && (!reachable || reachable.has(key))) {
+        const point = tileCenter(x, y);
+        // Deja espacio para el radio del soldado y evita que aparezca
+        // encerrado contra una roca, agua o el borde del mapa.
+        if (!checkCollision(map, point.x, point.y, 13)) {
+          points.push(point);
+        }
       }
     }
   }
   return points;
+}
+
+function collectReachableTiles(map, start) {
+  const visited = new Set();
+  const queue = [];
+  const startX = Math.max(1, Math.min(map[0].length - 2, start.tx));
+  const startY = Math.max(1, Math.min(map.length - 2, start.ty));
+  const startKey = `${startX},${startY}`;
+  if (!isSolid(map[startY][startX])) {
+    visited.add(startKey);
+    queue.push({ x: startX, y: startY });
+  }
+
+  for (let i = 0; i < queue.length; i++) {
+    const current = queue[i];
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const x = current.x + dx;
+      const y = current.y + dy;
+      if (x < 1 || x >= map[0].length - 1 || y < 1 || y >= map.length - 1) continue;
+      if (isSolid(map[y][x])) continue;
+      const key = `${x},${y}`;
+      if (visited.has(key)) continue;
+      visited.add(key);
+      queue.push({ x, y });
+    }
+  }
+  return visited;
 }
 
 export function pickRandomSpawnPoint(points) {

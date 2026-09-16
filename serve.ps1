@@ -44,6 +44,10 @@ function Send-HttpResponse($stream, $status, $contentType, $bodyBytes) {
 
 function Handle-Client($client) {
   try {
+    # Evita que una conexión que el navegador deja abierta bloquee
+    # todas las solicitudes siguientes del servidor.
+    $client.ReceiveTimeout = 3000
+    $client.SendTimeout = 3000
     $stream = $client.GetStream()
     $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::ASCII, $false, 4096, $true)
     $requestLine = $reader.ReadLine()

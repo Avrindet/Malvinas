@@ -32,6 +32,8 @@ export class HUD {
     this.healthValue = document.getElementById('health-value');
     this.statWave = document.getElementById('stat-wave');
     this.statKills = document.getElementById('stat-kills');
+    this.statPlayerKills = document.getElementById('stat-player-kills');
+    this.statAllyKills = document.getElementById('stat-ally-kills');
     this.statAllies = document.getElementById('stat-allies');
     this.statGrenades = document.getElementById('stat-grenades');
     this.statWeather = document.getElementById('stat-weather');
@@ -42,7 +44,7 @@ export class HUD {
     this.last = {};
   }
 
-  update(player, wave, kills, allies, weather, bossActive, mortar) {
+  update(player, wave, kills, playerKills, allyKills, allies, weather, bossActive, mortar) {
     const health = Math.ceil(player.health);
     const pct = (player.health / player.maxHealth) * 100;
     const ammo = player.ammoState;
@@ -74,6 +76,14 @@ export class HUD {
     if (this.last.kills !== kills) {
       this.statKills.textContent = kills;
       this.last.kills = kills;
+    }
+    if (this.last.playerKills !== playerKills) {
+      this.statPlayerKills.textContent = playerKills;
+      this.last.playerKills = playerKills;
+    }
+    if (this.last.allyKills !== allyKills) {
+      this.statAllyKills.textContent = allyKills;
+      this.last.allyKills = allyKills;
     }
     if (this.last.allies !== alliesText) {
       this.statAllies.textContent = alliesText;
@@ -481,7 +491,9 @@ export class MenuManager {
       const bonusHtml = stats.bonus ? renderBonusObjectivesHtml(stats.bonus) : '';
       missionStatsEl.innerHTML = `
         ${renderStatsGrid(stats, {
-          kills: 'BAJAS (misión)',
+          kills: 'BAJAS TOTALES (misión)',
+          playerKills: 'BAJAS PROPIAS',
+          allyKills: 'BAJAS COMPAÑEROS',
           allies: 'COMPAÑEROS LIBRES',
           heals: 'CURADOS',
           recaptures: 'RECAPTURAS',
@@ -512,10 +524,20 @@ export class MenuManager {
     statsEl.innerHTML = `
       <div class="stat-item">
         <span class="stat-value">${stats.kills ?? 0}</span>
-        <span class="stat-label">BAJAS (última misión)</span>
+        <span class="stat-label">BAJAS TOTALES (última misión)</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-value">${stats.playerKills ?? stats.kills ?? 0}</span>
+        <span class="stat-label">BAJAS PROPIAS (última misión)</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-value">${stats.allyKills ?? 0}</span>
+        <span class="stat-label">BAJAS COMPAÑEROS (última misión)</span>
       </div>
       ${renderStatsGrid(campaign, {
         kills: 'BAJAS (campaña)',
+        playerKills: 'BAJAS PROPIAS (campaña)',
+        allyKills: 'BAJAS COMPAÑEROS (campaña)',
         allies: 'RESCATES TOTALES',
         heals: 'CURADOS',
         recaptures: 'RECAPTURAS SUFRIDAS',
@@ -571,7 +593,7 @@ export class MenuManager {
   showDefeat(snapshot) {
     this.selectedLevel = snapshot?.levelId ?? this.selectedLevel;
     document.getElementById('defeat-detail').textContent = snapshot
-      ? `Caíste en ${this.levels[snapshot.levelId]?.name || 'misión'}. Por los caídos, hay que seguir. Oleada ${snapshot.wave}, ${snapshot.alliesRescued} aliados rescatados.`
+      ? `Caíste en ${this.levels[snapshot.levelId]?.name || 'misión'}. Por los caídos, hay que seguir. Oleada ${snapshot.wave}, ${snapshot.alliesRescued} aliados rescatados. Bajas: ${snapshot.kills} (propias: ${snapshot.playerKills ?? snapshot.kills}, compañeros: ${snapshot.allyKills ?? 0}).`
       : 'Has caído en combate. La memoria de Malvinas nos impulsa a seguir.';
     this.defeatScreen.classList.add('active');
   }

@@ -1633,3 +1633,468 @@ body.mortar-mode .touch-btn-mortar {
     max-height: min(42vh, 280px);
   }
 }
+
+/* Menú principal: tela de fondo atenuada + paneles oscuros legibles. */
+#menu-screen {
+  background-color: #0a0e14;
+  background-image:
+    linear-gradient(rgba(5, 8, 12, 0.78), rgba(5, 8, 12, 0.88)),
+    url('../assets/malvinas-son-argentinas-cartel.png');
+  background-position: center, center;
+  background-size: cover, cover;
+  background-repeat: no-repeat, no-repeat;
+}
+
+#menu-screen::before {
+  display: none;
+}
+
+#menu-screen > .menu-layout {
+  position: relative;
+  z-index: 1;
+}
+
+#menu-screen .menu-left,
+#menu-screen .menu-right {
+  background: rgba(8, 12, 18, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  padding: 16px 14px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+}
+
+#menu-screen .menu-left h1 {
+  text-shadow: 0 0 18px rgba(116, 185, 255, 0.45);
+}
+
+#menu-screen .subtitle,
+#menu-screen .dedication,
+#menu-screen .map-caption {
+  color: #cfd8dc;
+  text-shadow: none;
+}
+
+#menu-screen .menu-privacy-link {
+  color: #95a5a6;
+  text-shadow: none;
+}
+
+#menu-screen .menu-privacy-link:hover {
+  color: #74b9ff;
+}
+
+#menu-screen .difficulty-option,
+#menu-screen .level-option {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: #3d4a55;
+}
+
+#menu-screen .difficulty-option:hover,
+#menu-screen .level-option:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+#menu-screen .difficulty-option.selected,
+#menu-screen .level-option.selected {
+  background: rgba(116, 185, 255, 0.18);
+  border-color: #74b9ff;
+}
+
+#menu-screen .difficulty-option-name,
+#menu-screen .level-option .level-name {
+  color: #ecf0f1;
+}
+
+#menu-screen .difficulty-option-desc,
+#menu-screen .level-option .level-desc {
+  color: #aeb6bf;
+}
+
+#menu-screen .difficulty-heading {
+  color: #b0bec5;
+}
+
+#menu-screen .menu-right > button {
+  background: #1a2330;
+  border: 1px solid #3d4a55;
+}
+
+#menu-screen .menu-right #btn-start {
+  background: #0984e3;
+  border-color: transparent;
+}
+
+#menu-screen .menu-right #btn-start:hover {
+  background: #74b9ff;
+}
+
+@media (min-width: 701px) {
+  #menu-screen > .menu-layout {
+    max-width: 980px;
+    gap: 24px;
+    align-items: center;
+  }
+
+  #menu-screen .menu-left,
+  #menu-screen .menu-right {
+    min-width: 0;
+  }
+
+  #menu-screen .menu-right {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    align-content: center;
+  }
+
+  #menu-screen .menu-right > * {
+    min-width: 0;
+  }
+
+  #menu-screen .install-banner,
+  #menu-screen .payment-setup-notice,
+  #menu-screen .difficulty-select,
+  #menu-screen #level-select,
+  #menu-screen .menu-privacy-link {
+    grid-column: 1 / -1;
+  }
+
+  #menu-screen .difficulty-select {
+    margin-bottom: 2px;
+  }
+
+  #menu-screen .difficulty-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  #menu-screen .difficulty-option {
+    padding: 7px 5px;
+    text-align: center;
+  }
+
+  #menu-screen .difficulty-option-name {
+    font-size: 12px;
+  }
+
+  #menu-screen .difficulty-option-desc {
+    font-size: 10px;
+  }
+
+  #menu-screen #level-select {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    margin-bottom: 2px;
+  }
+
+  #menu-screen .level-option {
+    padding: 7px 9px;
+    margin: 0;
+  }
+
+  #menu-screen .level-option .level-name {
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #menu-screen .level-option .level-desc {
+    font-size: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #menu-screen .menu-right > button {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 9px 8px;
+    min-height: 36px;
+    font-size: 12px;
+  }
+
+  #menu-screen .menu-right #btn-continue-mission,
+  #menu-screen .menu-right #btn-start {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  #menu-screen .menu-privacy-link {
+    margin-top: 2px;
+  }
+}
+
+@media (max-width: 700px) {
+  #menu-screen {
+    overflow: hidden;
+  }
+
+  #menu-screen > .menu-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
+    gap: 8px;
+    height: 100%;
+    max-height: 100%;
+    align-items: center;
+  }
+
+  #menu-screen .overlay-content {
+    height: 100%;
+    min-height: 0;
+    justify-content: center;
+    padding: max(8px, env(safe-area-inset-top)) 10px max(8px, env(safe-area-inset-bottom));
+  }
+
+  #menu-screen .menu-left,
+  #menu-screen .menu-right {
+    min-width: 0;
+    width: auto;
+    padding: 10px 8px;
+  }
+
+  #menu-screen .menu-left h1 {
+    font-size: clamp(22px, 7vw, 30px);
+    margin-bottom: 2px;
+  }
+
+  #menu-screen .menu-left .subtitle {
+    font-size: 10px;
+    line-height: 1.2;
+    margin-bottom: 4px;
+  }
+
+  #menu-screen .dedication,
+  #menu-screen .map-caption {
+    font-size: 9px;
+    line-height: 1.2;
+    margin: 3px 0;
+  }
+
+  #menu-screen #menu-map {
+    max-height: min(18vh, 130px);
+    margin: 5px auto;
+    border-width: 1px;
+  }
+
+  #menu-screen .menu-right {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    align-content: center;
+  }
+
+  #menu-screen .menu-right > * {
+    min-width: 0;
+  }
+
+  #menu-screen .install-banner,
+  #menu-screen .payment-setup-notice,
+  #menu-screen .difficulty-select,
+  #menu-screen #level-select,
+  #menu-screen .menu-privacy-link {
+    grid-column: 1 / -1;
+  }
+
+  #menu-screen .install-banner {
+    gap: 4px;
+    padding: 5px 6px;
+    margin-bottom: 1px;
+    font-size: 9px;
+  }
+
+  #menu-screen .install-banner-text span {
+    font-size: 8px;
+  }
+
+  #menu-screen .install-banner button {
+    padding: 5px 7px;
+    margin: 0;
+    font-size: 10px;
+  }
+
+  #menu-screen .payment-setup-notice {
+    padding: 4px 5px;
+    margin: 0;
+    font-size: 8px;
+    line-height: 1.15;
+  }
+
+  #menu-screen .difficulty-select {
+    margin: 0;
+  }
+
+  #menu-screen .difficulty-heading {
+    margin-bottom: 3px;
+    font-size: 9px;
+  }
+
+  #menu-screen .difficulty-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+  }
+
+  #menu-screen .difficulty-option {
+    padding: 5px 2px;
+    text-align: center;
+    border-radius: 4px;
+  }
+
+  #menu-screen .difficulty-option-name {
+    font-size: 9px;
+    white-space: nowrap;
+  }
+
+  #menu-screen .difficulty-option-desc {
+    display: none;
+  }
+
+  #menu-screen #level-select {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px;
+    margin: 0;
+  }
+
+  #menu-screen .level-option {
+    padding: 5px 6px;
+    margin: 0;
+    border-radius: 4px;
+    min-height: 0;
+  }
+
+  #menu-screen .level-option .level-name {
+    font-size: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #menu-screen .level-option .level-desc {
+    display: none;
+  }
+
+  #menu-screen .menu-right > button {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 8px 4px;
+    min-height: 32px;
+    border-radius: 5px;
+    font-size: 10px;
+    line-height: 1.1;
+  }
+
+  #menu-screen .menu-right #btn-continue-mission,
+  #menu-screen .menu-right #btn-start {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  #menu-screen .menu-right .btn-tribute {
+    margin: 0;
+    font-size: 10px;
+  }
+
+  #menu-screen .menu-privacy-link {
+    margin-top: 1px;
+    font-size: 8px;
+  }
+}
+
+@media (max-width: 700px) and (max-height: 650px) {
+  #menu-screen .menu-left .dedication,
+  #menu-screen .menu-left .map-caption {
+    display: none;
+  }
+
+  #menu-screen #menu-map {
+    max-height: 15vh;
+  }
+
+  #menu-screen .menu-right > button {
+    padding-top: 6px;
+    padding-bottom: 6px;
+    min-height: 28px;
+  }
+}
+
+/* Confirmación al tocar Atrás durante una misión. */
+.exit-confirm-screen {
+  z-index: 120;
+  background: rgba(0, 0, 0, 0.78);
+}
+
+.exit-confirm-panel {
+  max-width: 380px;
+  min-height: 0;
+  height: auto;
+  margin: auto;
+  padding: 28px 20px;
+  border: 1px solid rgba(116, 185, 255, 0.4);
+  border-radius: 12px;
+  background: rgba(8, 12, 18, 0.97);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65);
+}
+
+.exit-confirm-panel h1 {
+  font-size: 25px;
+}
+
+.exit-confirm-panel p {
+  color: #bdc3c7;
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 4px 0 4px;
+}
+
+.exit-confirm-panel .overlay-actions {
+  position: static;
+  margin-top: 16px;
+  padding: 0;
+  background: none;
+}
+
+.exit-confirm-panel .overlay-actions button {
+  min-width: 145px;
+  padding: 11px 14px;
+}
+
+/* Cartel como fondo de la pantalla inicial que activa el audio. */
+#audio-unlock-screen {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.28)),
+    url('../assets/malvinas-son-argentinas-cartel.png');
+  background-position: center, center;
+  background-size: cover, cover;
+  background-repeat: no-repeat, no-repeat;
+}
+
+#audio-unlock-screen .audio-unlock-panel {
+  position: relative;
+  z-index: 1;
+  padding: 20px 24px 24px;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.72);
+}
+
+#audio-unlock-screen .audio-unlock-panel::before {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  #audio-unlock-screen {
+    background-size: cover, cover;
+  }
+
+  #audio-unlock-screen .audio-unlock-panel {
+    padding: 14px 16px 18px;
+  }
+}

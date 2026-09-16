@@ -1,9 +1,12 @@
-import { TILE_SIZE, TILE, GRENADE_RADIUS, GRENADE_DAMAGE, BOSS_CONFIGS,
+import { TILE_SIZE, TILE, PLAYER_RADIUS, GRENADE_RADIUS, GRENADE_DAMAGE, BOSS_CONFIGS,
   RECAPTURE_RANGE, RECAPTURE_TIME,
   MORTAR_PLACE_RANGE, MORTAR_MIN_DIST_PLAYER, MORTAR_FIRE_RANGE,
   MORTAR_BLAST_RADIUS, MORTAR_DAMAGE,
 } from './constants.js';
-import { LEVELS, collectSpawnPoints, pickRandomSpawnPoint, tileCenter, getMissionObjectives, checkCollision, getTileAt } from './levels.js';
+import {
+  LEVELS, collectSpawnPoints, findNearestFreePoint, pickRandomSpawnPoint,
+  tileCenter, getMissionObjectives, checkCollision, getTileAt,
+} from './levels.js';
 import { Player, Ally, Bullet, createEnemy, drawExplosion } from './entities.js';
 import {
   Grenade, Mine, PowerUp, POWERUP_TYPES, spawnMinesOnMap,
@@ -72,6 +75,8 @@ export class Game {
 
     this.wave = 0;
     this.kills = 0;
+    this.playerKills = 0;
+    this.allyKills = 0;
     this.alliesRescued = 0;
     this.waveTimer = 0;
     this.enemiesToSpawn = 0;
@@ -252,10 +257,20 @@ export class Game {
 
     this.level = LEVELS[levelId];
     this.map = this.level.generate();
-    const start = tileCenter(this.level.playerStart.x, this.level.playerStart.y);
+    const requestedStart = tileCenter(this.level.playerStart.x, this.level.playerStart.y);
+    const start = findNearestFreePoint(this.map, requestedStart.x, requestedStart.y, PLAYER_RADIUS);
     this.player = new Player(start.x, start.y);
+    const reachablePositions = collectSpawnPoints(this.map, start.x, start.y);
+    const nearestReachable = (requested, radius) => reachablePositions.reduce(
+      (best, point) => {
+        const distance = Math.hypot(point.x - requested.x, point.y - requested.y);
+        return distance < best.distance ? { point, distance } : best;
+      },
+      { point: findNearestFreePoint(this.map, requested.x, requested.y, radius), distance: Infinity },
+    ).point;
     this.allies = this.level.allies.map((a, i) => {
-      const pos = tileCenter(a.x, a.y);
+      const requestedPosition = tileCenter(a.x, a.y);
+      const pos = nearestReachable(requestedPosition, 12);
       const isMortarOperator = this.level.mortarOperator === i;
       return new Ally(pos.x, pos.y, i, { isMortarOperator });
     });
@@ -268,6 +283,8 @@ export class Game {
     this.powerupTimer = 10;
     this.weather = new WeatherSystem(this.level.weather || 'clear');
     this.kills = 0;
+    this.playerKills = 0;
+    this.allyKills = 0;
     this.alliesRescued = 0;
     this.missionStats = createEmptyMissionStats();
     this.spawnTimer = 0;
@@ -307,6 +324,8 @@ export class Game {
       this.applyMissionRestore(restore);
     } else if (abonoRestore) {
       this.kills = restore.kills ?? 0;
+      this.playerKills = restore.playerKills ?? this.kills;
+      this.allyKills = restore.allyKills ?? 0;
       this.alliesRescued = restore.alliesRescued ?? 0;
       this.briefingTimer = 0;
       this.wavesReady = true;
@@ -323,7 +342,7 @@ export class Game {
     }
 
     this.mapCache = buildMapCache(this.map);
-    this.spawnPoints = collectSpawnPoints(this.map);
+    this.spawnPoints = collectSpawnPoints(this.map, this.player.x, this.player.y);
     this.minimapCache = buildMinimapCache(this.map, this.minimapCanvas.width, this.minimapCanvas.height);
     this.level.objectives = getMissionObjectives(this.level);
     this.camera.x = this.player.x - this.canvas.width / 2;
@@ -342,6 +361,8 @@ export class Game {
       alliesRescued: this.alliesRescued,
       wave: Math.max(1, this.wave),
       kills: this.kills,
+      playerKills: this.playerKills,
+      allyKills: this.allyKills,
     };
   }
 
@@ -350,6 +371,8 @@ export class Game {
     const bonus = getBonusSummary(bonusResults);
     return {
       kills: this.kills,
+      playerKills: this.playerKills,
+      allyKills: this.allyKills,
       alliesRescued: this.allies.filter((a) => a.rescued).length,
       heals: this.missionStats.heals,
       recaptures: this.missionStats.recaptures,
@@ -374,7 +397,10 @@ export class Game {
     };
   }
 
-  registerEnemyKill(enemy) {
+  registerEnemyKill(enemy, source = 'player') {
+    this.kills++;
+    if (source === 'ally') this.allyKills++;
+    else this.playerKills++;
     if (enemy.type === 'vehicle') this.missionStats.vehicleKills++;
   }
 
@@ -432,6 +458,8 @@ export class Game {
       bossDefeated: this.bossDefeated,
       bossActive: this.bossActive,
       kills: this.kills,
+      playerKills: this.playerKills,
+      allyKills: this.allyKills,
       alliesRescued: this.alliesRescued,
       missionStats: { ...this.missionStats },
       lastWaveNotified: this.lastWaveNotified,
@@ -491,6 +519,8 @@ export class Game {
     this.bossDefeated = restore.bossDefeated ?? false;
     this.bossActive = restore.bossActive ?? false;
     this.kills = restore.kills ?? 0;
+    this.playerKills = restore.playerKills ?? this.kills;
+    this.allyKills = restore.allyKills ?? 0;
     this.alliesRescued = restore.alliesRescued ?? 0;
     this.missionStats = { ...createEmptyMissionStats(), ...restore.missionStats };
     this.lastWaveNotified = restore.lastWaveNotified ?? this.wave;
@@ -750,7 +780,7 @@ export class Game {
     this.updateAutoMortar();
     for (let i = this.mortarShells.length - 1; i >= 0; i--) {
       const hit = this.mortarShells[i].update(dt);
-      if (hit) this.doExplosion(hit.x, hit.y, MORTAR_BLAST_RADIUS, MORTAR_DAMAGE);
+      if (hit) this.doExplosion(hit.x, hit.y, MORTAR_BLAST_RADIUS, MORTAR_DAMAGE, 'ally');
       if (!this.mortarShells[i].alive) {
         this.mortarShells[i] = this.mortarShells[this.mortarShells.length - 1];
         this.mortarShells.pop();
@@ -768,7 +798,9 @@ export class Game {
     for (let i = this.grenades.length - 1; i >= 0; i--) {
       this.grenades[i].update(dt, this.map);
       if (!this.grenades[i].alive) {
-        this.doExplosion(this.grenades[i].x, this.grenades[i].y, GRENADE_RADIUS, GRENADE_DAMAGE);
+        this.doExplosion(
+          this.grenades[i].x, this.grenades[i].y, GRENADE_RADIUS, GRENADE_DAMAGE, 'player',
+        );
         this.grenades[i] = this.grenades[this.grenades.length - 1];
         this.grenades.pop();
       }
@@ -822,7 +854,12 @@ export class Game {
     this.camera.x = this.player.x - this.canvas.width / 2 + shake.x;
     this.camera.y = this.player.y - this.canvas.height / 2 + shake.y;
     const maxCamX = Math.max(0, this.map[0].length * TILE_SIZE - this.canvas.width);
-    const maxCamY = Math.max(0, this.map.length * TILE_SIZE - this.canvas.height);
+    const mapMaxY = Math.max(0, this.map.length * TILE_SIZE - this.canvas.height);
+    // En móvil dejamos que la cámara avance un poco más allá del borde
+    // inferior: el soldado queda por encima del joystick y de los botones.
+    const portraitTouch = this.touch?.enabled && this.canvas.height > this.canvas.width;
+    const bottomClearance = this.touch?.enabled ? (portraitTouch ? 220 : 145) : 0;
+    const maxCamY = mapMaxY + bottomClearance;
     this.camera.x = Math.max(0, Math.min(this.camera.x, maxCamX));
     this.camera.y = Math.max(0, Math.min(this.camera.y, maxCamY));
 
@@ -902,9 +939,20 @@ export class Game {
         if (dist > minDist || forceSpawn) {
           const type = this.pickEnemyType();
           if (type === 'soldier' && Math.random() < 0.18 && this.enemiesToSpawn >= 2) {
+            const partner = this.spawnPoints
+              .filter((p) => Math.hypot(p.x - spawn.x, p.y - spawn.y) >= 28)
+              .filter((p) => Math.hypot(p.x - this.player.x, p.y - this.player.y) > minDist)
+              .filter((p) => this.enemies.every((enemy) =>
+                Math.hypot(p.x - enemy.x, p.y - enemy.y) >= 30))
+              .sort((a, b) => Math.hypot(a.x - spawn.x, a.y - spawn.y)
+                - Math.hypot(b.x - spawn.x, b.y - spawn.y))[0];
             this.enemies.push(createEnemy('soldier', spawn.x, spawn.y, this.level.id));
-            this.enemies.push(createEnemy('soldier', spawn.x + 30, spawn.y, this.level.id));
-            this.enemiesToSpawn -= 2;
+            if (partner) {
+              this.enemies.push(createEnemy('soldier', partner.x, partner.y, this.level.id));
+              this.enemiesToSpawn -= 2;
+            } else {
+              this.enemiesToSpawn--;
+            }
           } else {
             this.enemies.push(createEnemy(type, spawn.x, spawn.y, this.level.id));
             this.enemiesToSpawn--;
@@ -951,13 +999,14 @@ export class Game {
           const hitR = enemy.getHitRadius ? enemy.getHitRadius() : 14;
           if (Math.hypot(bullet.x - enemy.x, bullet.y - enemy.y) < hitR) {
             bullet.alive = false;
-            if (bullet.explosive) this.doExplosion(bullet.x, bullet.y, bullet.radius, bullet.damage);
+            if (bullet.explosive) {
+              this.doExplosion(bullet.x, bullet.y, bullet.radius, bullet.damage, bullet.owner);
+            }
             else {
               const wasAlive = enemy.alive;
               enemy.takeDamage(bullet.damage);
               if (!enemy.alive && wasAlive) {
-                this.kills++;
-                this.registerEnemyKill(enemy);
+                this.registerEnemyKill(enemy, bullet.owner);
                 this.effects.addKillMarker(enemy.x, enemy.y, enemy.type === 'boss');
               }
             }
@@ -997,7 +1046,7 @@ export class Game {
     }
   }
 
-  doExplosion(x, y, radius, damage) {
+  doExplosion(x, y, radius, damage, source = 'player') {
     this.explosions.push({ x, y, radius, life: 0.3 });
     this.audio.playExplosion();
     this.effects.addExplosionShake(x, y, radius, this.player.x, this.player.y);
@@ -1008,8 +1057,7 @@ export class Game {
         const wasAlive = enemy.alive;
         enemy.takeDamage(damage * (1 - dist / radius));
         if (!enemy.alive && wasAlive) {
-          this.kills++;
-          this.registerEnemyKill(enemy);
+          this.registerEnemyKill(enemy, source);
           this.effects.addKillMarker(enemy.x, enemy.y, enemy.type === 'boss');
         }
       }
@@ -1315,7 +1363,7 @@ export class Game {
     }
 
     this.hud.update(
-      this.player, this.wave, this.kills, this.allies,
+      this.player, this.wave, this.kills, this.playerKills, this.allyKills, this.allies,
       this.weather, this.bossActive, this.mortar,
     );
     this.missionTracker.update(this);
@@ -1334,14 +1382,105 @@ export class Game {
   }
 }
 
+function createExitGuard(game) {
+  const screen = document.getElementById('exit-confirm-screen');
+  const cancelBtn = document.getElementById('btn-exit-cancel');
+  const confirmBtn = document.getElementById('btn-exit-confirm');
+  let armed = false;
+  let allowNextPop = false;
+
+  const hideDialog = () => {
+    screen?.classList.remove('active');
+    screen?.setAttribute('aria-hidden', 'true');
+  };
+
+  const showDialog = () => {
+    screen?.classList.add('active');
+    screen?.setAttribute('aria-hidden', 'false');
+    cancelBtn?.focus();
+  };
+
+  const arm = () => {
+    if (armed) return;
+    armed = true;
+    try {
+      window.history.pushState({ malvinasMissionGuard: true }, '', window.location.href);
+    } catch {
+      // Algunos navegadores embebidos pueden bloquear history.pushState.
+    }
+  };
+
+  const disarm = () => {
+    if (!armed) return;
+    armed = false;
+    hideDialog();
+    allowNextPop = true;
+    try {
+      window.history.back();
+    } catch {
+      allowNextPop = false;
+    }
+  };
+
+  window.addEventListener('popstate', () => {
+    if (allowNextPop) {
+      allowNextPop = false;
+      return;
+    }
+    if (!armed) return;
+
+    const missionInProgress = ['playing', 'paused', 'ammo-shop'].includes(game.state);
+    if (!missionInProgress) {
+      armed = false;
+      hideDialog();
+      return;
+    }
+
+    // El gesto Atrás ya ocurrió; reponemos la entrada para que no se cierre
+    // la app antes de que el jugador confirme.
+    try {
+      window.history.pushState({ malvinasMissionGuard: true }, '', window.location.href);
+    } catch {
+      // El diálogo sigue protegiendo la acción aunque no se pueda reponer.
+    }
+    game.persistMissionSave();
+    showDialog();
+  });
+
+  cancelBtn?.addEventListener('click', () => {
+    hideDialog();
+  });
+
+  confirmBtn?.addEventListener('click', () => {
+    game.persistMissionSave();
+    hideDialog();
+    armed = false;
+    allowNextPop = true;
+    try {
+      window.history.back();
+    } catch {
+      allowNextPop = false;
+    }
+    // En una TWA/PWA puede cerrar la ventana; en un navegador común
+    // window.close() simplemente no tiene efecto por seguridad.
+    window.setTimeout(() => {
+      try { window.close(); } catch { /* navegador normal */ }
+    }, 80);
+  });
+
+  return { arm, disarm };
+}
+
 export function initGame() {
   const canvas = document.getElementById('game-canvas');
   const minimap = document.getElementById('minimap');
   const game = new Game(canvas, minimap);
+  const exitGuard = createExitGuard(game);
 
   const menu = new MenuManager(LEVELS, {
     onStart: (levelId) => {
       clearMissionSave();
+      exitGuard.arm();
       game.unlockAudio().then(() => {
         game.startLevel(levelId);
         game.showBanner(LEVELS[levelId].name);
@@ -1350,11 +1489,13 @@ export function initGame() {
     onContinueMission: () => {
       const save = loadMissionSave();
       if (!save || save.version !== 1) return;
+      exitGuard.arm();
       game.ensureAudio();
       game.startLevel(save.levelId, save);
       game.showBanner(LEVELS[save.levelId].name, true);
     },
     onContinue: (snapshot) => {
+      exitGuard.arm();
       game.ensureAudio();
       game.startLevel(snapshot.levelId, snapshot);
       game.showBanner(LEVELS[snapshot.levelId].name, true);
@@ -1363,11 +1504,13 @@ export function initGame() {
     onPauseResume: () => game.togglePause(),
     onPauseRetry: () => {
       clearMissionSave();
+      exitGuard.arm();
       game.ensureAudio();
       game.startLevel(game.level.id);
       game.showBanner(game.level.name);
     },
     onPauseMenu: () => {
+      exitGuard.disarm();
       game.persistMissionSave();
       game.pauseToMenu();
       menu.showMenu();
@@ -1406,6 +1549,7 @@ export function initGame() {
   game.update = function (dt) {
     origUpdate(dt);
     if (game.state === 'victory') {
+      exitGuard.disarm();
       const isFinal = game.level.id >= LEVELS.length - 1;
       const stats = game.getMissionStats();
       clearMissionSave();
@@ -1416,6 +1560,7 @@ export function initGame() {
       menu.showVictory(game.level, stats);
       game.state = 'menu-pause';
     } else if (game.state === 'defeat') {
+      exitGuard.disarm();
       clearMissionSave();
       game.startMenuMusic();
       menu.showDefeat(game.defeatSnapshot);
