@@ -44,10 +44,19 @@ import {
 } from './difficulty.js';
 import { evaluateBonusObjectives, getBonusSummary } from './bonus-objectives.js';
 import { MissionTracker } from './mission-tracker.js';
+import {
+  AIR_LEVELS, AirPilot, AirBomb, createAirMap, spawnAirWaveEnemies,
+  spawnAirBoss, spawnAirOpeningPatrol, spawnGroundAaPosts, getAirMissionObjectives, BOMB_RADIUS,
+  AIR_CAMERA_ZOOM, loadSelectedAircraftId, getHomeCarrierPose, getCarrierLaunchPoint,
+  drawFriendlyCarrier, countAliveAirCombat, countAliveGroundPosts,
+  isNearHomeCarrier, CARRIER_RETURN_RADIUS,
+} from './air-combat.js';
+import { drawBullet } from './sprites.js';
 
 export class Game {
   constructor(canvas, minimapCanvas) {
     this.canvas = canvas;
+    this.combatMode = 'tierra';
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.minimapCanvas = minimapCanvas;
     this.minimapCtx = minimapCanvas.getContext('2d');
@@ -239,8 +248,17 @@ export class Game {
   endBriefing() {
     this.briefingTimer = 0;
     if (!this.wavesReady) {
-      this.waveTimer = 3.5;
+      this.waveTimer = this.combatMode === 'aire' ? 0.6 : 3.5;
       this.wavesReady = true;
+      if (this.combatMode === 'aire' && this.player) {
+        this.bannerText = `${this.level.name} — ${this.player.aircraftName || 'Aire'}`;
+        this.bannerTimer = 2.2;
+        this.showAlert('Mantené W para despegar del ARA 25 de Mayo', 'attack', 3.5);
+        const aa = countAliveGroundPosts(this.enemies);
+        if (aa > 0) {
+          this.showAlert(`⚠ ${aa} puestos AA en tierra — destruilos`, 'fog', 4);
+        }
+      }
     }
   }
 
@@ -249,7 +267,13 @@ export class Game {
       || this.input.wasPressed('Escape') || this.input.mouse.justPressed;
   }
 
-  startLevel(levelId, restore = null) {
+  startLevel(levelId, restore = null, frontId = 'tierra') {
+    this.combatMode = frontId === 'aire' ? 'aire' : 'tierra';
+    if (this.combatMode === 'aire') {
+      this.startAirLevel(levelId, restore);
+      return;
+    }
+
     const difficultyId = restore?.difficultyId ?? loadDifficultyId();
     setActiveDifficulty(difficultyId);
     this.difficultyId = difficultyId;
@@ -305,7 +329,7 @@ export class Game {
     this.briefingTimer = this.briefingDuration;
     this.wavesReady = false;
     this.ammoShopDismissed = false;
-    this.tutorial = new TutorialManager(levelId, false);
+    this.tutorial = new TutorialManager(levelId, false, 'tierra');
     this.lastWaveNotified = 0;
     this.autoSaveTimer = 30;
     this.wave = 0;
@@ -329,7 +353,7 @@ export class Game {
       this.alliesRescued = restore.alliesRescued ?? 0;
       this.briefingTimer = 0;
       this.wavesReady = true;
-      this.tutorial = new TutorialManager(levelId, true);
+      this.tutorial = new TutorialManager(levelId, true, 'tierra');
       this.lastWaveNotified = Math.max(0, (restore.wave ?? 1) - 1);
       for (let i = 0; i < restore.alliesRescued && i < this.allies.length; i++) {
         this.allies[i].rescued = true;
@@ -353,6 +377,581 @@ export class Game {
     this._footstepTimer = 0;
     this.state = 'playing';
     this.startCombatMusic();
+    this.restoreLandHudLabels();
+    this.restoreLandControlsBox();
+  }
+
+  restoreLandHudLabels() {
+    const names = ['FAL', 'MAG', 'Browning HP', 'RPG'];
+    document.querySelectorAll('.weapon-slot .weapon-name').forEach((el, i) => {
+      if (names[i]) el.textContent = names[i];
+    });
+    const rows = document.querySelectorAll('#hud .stats-box > div');
+    for (const row of rows) {
+      const label = row.querySelector('.stat-label');
+      if (!label) continue;
+      if (/BOMBA|GRANADA/i.test(label.textContent || '')) label.textContent = 'GRANADAS';
+      if (/AVIÓN|ALIADO/i.test(label.textContent || '')) label.textContent = 'ALIADOS';
+    }
+  }
+
+  startAirLevel(levelId, restore = null) {
+    const difficultyId = restore?.difficultyId ?? loadDifficultyId();
+    setActiveDifficulty(difficultyId);
+    this.difficultyId = difficultyId;
+    this.modifiers = getActiveModifiers();
+    this.airZoom = AIR_CAMERA_ZOOM;
+
+    this.level = AIR_LEVELS[levelId] || AIR_LEVELS[0];
+    this.map = createAirMap(this.level);
+    this.homeCarrier = getHomeCarrierPose(this.level);
+    const launch = getCarrierLaunchPoint(this.level);
+    const craftId = loadSelectedAircraftId();
+    this.player = new AirPilot(launch.x, launch.y, craftId, launch.angle);
+    if (!restore) applyPlayerDifficulty(this.player, this.modifiers);
+
+    this.allies = [];
+    this.enemies = spawnGroundAaPosts(this.map, this.level.groundAa ?? 5);
+    this.airPatrolSpawned = false;
+    this._aaVictoryHint = false;
+    this._returnCarrierHint = false;
+    this.airReadyToLand = false;
+    this.bullets = [];
+    this.grenades = [];
+    this.bombs = [];
+    this.explosions = [];
+    this.mines = [];
+    this.powerups = [];
+    this.weather = new WeatherSystem(this.level.weather || 'wind', {
+      airMode: true,
+      mildAir: this.level.id === 0 || this.level.weather === 'clear',
+    });
+    this.fogAlertShown = false;
+    this.gustAlertShown = false;
+    this.kills = 0;
+    this.playerKills = 0;
+    this.allyKills = 0;
+    this.alliesRescued = 0;
+    this.missionStats = createEmptyMissionStats();
+    this.spawnTimer = 1.5;
+    this.allWavesDone = false;
+    this.bossSpawned = false;
+    this.bossDefeated = false;
+    this.bossActive = false;
+    this.gKeyHeld = false;
+    this.mKeyHeld = false;
+    this.mortarMode = false;
+    this.mortar = null;
+    this.mortarShells = [];
+    this.alerts = [];
+    this.effects = new EffectsManager();
+    this.briefingTimer = this.briefingDuration;
+    this.wavesReady = false;
+    this.ammoShopDismissed = false;
+    this.tutorial = new TutorialManager(levelId, !!restore, 'aire');
+    this._airMovedAfterTakeoff = false;
+    this.lastWaveNotified = 0;
+    this.autoSaveTimer = 30;
+    this.wave = 0;
+    this.waveActive = false;
+    this.waveTimer = 1.0;
+    this.enemiesToSpawn = 0;
+    this.level.objectives = getAirMissionObjectives(this.level);
+
+    this.mapCache = buildMapCache(this.map);
+    this.spawnPoints = [];
+    this.minimapCache = buildMinimapCache(this.map, this.minimapCanvas.width, this.minimapCanvas.height);
+    this.syncAirCamera();
+    this.atmosphere = getLevelAtmosphere({ weather: 'wind', id: levelId });
+    this.state = 'playing';
+    this.startCombatMusic();
+    this.bannerText = `${this.level.name} — ${this.player.aircraftName}`;
+    this.bannerTimer = 0;
+  }
+
+  syncAirCamera() {
+    const zoom = this.airZoom || AIR_CAMERA_ZOOM;
+    const shake = this.effects?.getCameraOffset?.() || { x: 0, y: 0 };
+    const viewW = this.canvas.width / zoom;
+    const viewH = this.canvas.height / zoom;
+    const mapW = this.map[0].length * TILE_SIZE;
+    const mapH = this.map.length * TILE_SIZE;
+    let camX = this.player.x - viewW / 2 + shake.x;
+    let camY = this.player.y - viewH / 2 + shake.y;
+    camX = Math.max(0, Math.min(camX, Math.max(0, mapW - viewW)));
+    camY = Math.max(0, Math.min(camY, Math.max(0, mapH - viewH)));
+    this.camera.x = camX;
+    this.camera.y = camY;
+  }
+
+  updateAirCombat(dt) {
+    if (this.bannerTimer > 0) this.bannerTimer -= dt;
+    this.weather.update(dt);
+    this.audio.updateCombatWind?.(this.weather);
+    this.checkAirWeatherAlerts();
+    this.updateAlerts(dt);
+    this.effects.update(dt);
+    this.frameTime += dt * 1000;
+    this.touch?.update(this.player, this.camera);
+
+    const prevHealth = this.player.health;
+    const wasAirborne = this.player.airborne;
+    const prevX = this.player.x;
+    const prevY = this.player.y;
+    this.player.weatherSpread = this.weather.getSpreadBonus();
+    this.player.update(dt, this.input, this.map, this.camera, this.canvas, this.airZoom || AIR_CAMERA_ZOOM);
+
+    if (this.player.airborne) {
+      const planeDrift = this.weather.getAirPlaneDrift(dt);
+      this.player.x += planeDrift.x;
+      this.player.y += planeDrift.y;
+      const maxX = this.map[0].length * TILE_SIZE - 20;
+      const maxY = this.map.length * TILE_SIZE - 20;
+      this.player.x = Math.max(20, Math.min(maxX, this.player.x));
+      this.player.y = Math.max(20, Math.min(maxY, this.player.y));
+    }
+
+    if (this.player.airborne && !wasAirborne) {
+      this.tutorial?.notify('takeoff');
+      this.showAlert('Despegue — ARA 25 de Mayo', 'attack', 2.2);
+      if (!this.airPatrolSpawned) {
+        this.airPatrolSpawned = true;
+        const patrolN = this.level.openingPatrol ?? 1;
+        this.enemies.push(...spawnAirOpeningPatrol(this.map, this.player, patrolN));
+        if (patrolN > 0) this.showAlert('Contacto — Sea Harriers en zona', 'attack', 2.5);
+      }
+    }
+
+    if (this.player.airborne && !this._airMovedAfterTakeoff) {
+      if (Math.hypot(this.player.x - prevX, this.player.y - prevY) > 8) {
+        this._airMovedAfterTakeoff = true;
+        this.tutorial?.notify('move');
+      }
+    }
+
+    if (this.player.reloading && !this.wasReloading) this.audio.playReload();
+    this.wasReloading = this.player.reloading;
+
+    this.checkAmmoShop();
+
+    if (!this.player.alive) {
+      this.defeatSnapshot = this.getDefeatSnapshot();
+      this.state = 'defeat';
+      return;
+    }
+
+    if (this.tutorial?.getHint() && this.input.wasPressed('Space')) {
+      this.tutorial.skipStep();
+    }
+
+    const now = performance.now();
+    const pushShot = (data) => {
+      this.bullets.push({
+        ...data,
+        alive: true,
+        life: data.life ?? 1.4,
+        vx: Math.cos(data.angle) * data.speed,
+        vy: Math.sin(data.angle) * data.speed,
+      });
+    };
+    // Cañón (auto)
+    if (this.player.weaponIndex === 0) {
+      if (this.input.mouse.down && this.player.canFire(now)) {
+        pushShot(this.player.fire(now));
+        this.audio.playGunshot(0);
+        this.tutorial?.notify('fire');
+      }
+    } else if (this.input.mouse.justPressed && this.player.canFire(now)) {
+      pushShot(this.player.fire(now));
+      this.audio.playGunshot(3);
+      this.tutorial?.notify('fire');
+    }
+    // Misil: clic derecho
+    if (this.input.mouse.rightJustPressed) {
+      const prev = this.player.weaponIndex;
+      this.player.switchWeapon(1);
+      if (this.player.canFire(now)) {
+        pushShot(this.player.fire(now));
+        this.audio.playGunshot(3);
+        this.tutorial?.notify('missile');
+      }
+      this.player.switchWeapon(prev);
+    }
+    // Bombas
+    if (this.input.isDown('KeyG') && !this.gKeyHeld && this.player.canDropBomb()) {
+      this.bombs.push(new AirBomb(this.player.dropBomb()));
+      this.audio.playGrenadeThrow();
+      this.tutorial?.notify('bomb');
+    }
+    this.gKeyHeld = this.input.isDown('KeyG');
+
+    // Oleadas solo en vuelo
+    if (this.wavesReady && this.player.airborne) this.updateAirWaves(dt);
+
+    for (const enemy of this.enemies) enemy.update(dt, this.player, this.map, this.bullets);
+
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const b = this.bullets[i];
+      if (b.homing && b.owner === 'player') {
+        let best = null; let bestD = b.antiShip ? 420 : 300;
+        for (const e of this.enemies) {
+          if (!e.alive) continue;
+          if (b.antiShip) {
+            if (!e.isShip) continue;
+          } else if (e.isShip || e.isGround) continue;
+          const d = Math.hypot(e.x - b.x, e.y - b.y);
+          if (d < bestD) { bestD = d; best = e; }
+        }
+        if (best) {
+          const desired = Math.atan2(best.y - b.y, best.x - b.x);
+          b.angle += ((desired - b.angle + Math.PI * 3) % (Math.PI * 2) - Math.PI) * 6 * dt;
+        }
+      }
+      const wind = this.weather.getWindDrift();
+      b.x += Math.cos(b.angle) * b.speed * dt + wind.x * dt * 0.35;
+      b.y += Math.sin(b.angle) * b.speed * dt + wind.y * dt * 0.35;
+      b.life = (b.life ?? 1.2) - dt;
+      if (b.life <= 0) b.alive = false;
+      if (!b.alive) {
+        this.bullets[i] = this.bullets[this.bullets.length - 1];
+        this.bullets.pop();
+      }
+    }
+
+    for (let i = this.bombs.length - 1; i >= 0; i--) {
+      const exploded = this.bombs[i].update(dt);
+      if (exploded || !this.bombs[i].alive) {
+        const bomb = this.bombs[i];
+        this.doAirExplosion(bomb.x, bomb.y, bomb.radius, bomb.damage, 'player');
+        this.bombs[i] = this.bombs[this.bombs.length - 1];
+        this.bombs.pop();
+      }
+    }
+
+    this.handleAirCollisions();
+
+    if (this.player.health < prevHealth) {
+      this.audio.playHit();
+      this.effects.addDamageFlash(0.28 + (prevHealth - this.player.health) * 0.008);
+    }
+
+    for (let i = this.explosions.length - 1; i >= 0; i--) {
+      this.explosions[i].life -= dt;
+      if (this.explosions[i].life <= 0) {
+        this.explosions[i] = this.explosions[this.explosions.length - 1];
+        this.explosions.pop();
+      }
+    }
+
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      if (!this.enemies[i].alive) {
+        if (this.enemies[i].isBoss) {
+          this.bossDefeated = true;
+          this.bossActive = false;
+          this.allWavesDone = true;
+        }
+        this.enemies[i] = this.enemies[this.enemies.length - 1];
+        this.enemies.pop();
+      }
+    }
+
+    this.syncAirCamera();
+    this.checkAirVictory();
+    this.input.clearFrame();
+  }
+
+  checkAirWeatherAlerts() {
+    if (!this.weather) return;
+    if (this.weather.fogWarningActive && !this.fogAlertShown) {
+      this.showAlert('⚠ SE ACERCA LA NIEBLA', 'fog', 5);
+      this.fogAlertShown = true;
+    }
+    if (!this.weather.fogWarningActive && !this.weather.fogActive) {
+      this.fogAlertShown = false;
+    }
+    if (this.weather.gustWarningActive && !this.gustAlertShown) {
+      this.showAlert('⚠ RÁFAGA FUERTE — sujetá el avión', 'attack', 2.5);
+      this.gustAlertShown = true;
+    }
+    if (!this.weather.gustWarningActive && !this.weather.gustActive) {
+      this.gustAlertShown = false;
+    }
+  }
+
+  updateAirWaves(dt) {
+    if (this.bossDefeated) return;
+    if (!this.waveActive) {
+      this.waveTimer -= dt;
+      if (this.waveTimer > 0) return;
+      if (this.wave >= this.level.waves.length) {
+        if (!this.bossSpawned) {
+          this.enemies.push(spawnAirBoss(this.level, this.map, this.player));
+          this.bossSpawned = true;
+          this.bossActive = true;
+          this.bannerText = `⚠ JEFE: ${this.level.boss.name}`;
+          this.bannerTimer = 3;
+          this.showAlert(`⚠ ${this.level.boss.name}`, 'boss', 4);
+        }
+        return;
+      }
+      this.wave++;
+      this.waveActive = true;
+      const mult = this.modifiers?.enemyCountMult ?? 1;
+      const spawned = spawnAirWaveEnemies(this.level, this.wave - 1, this.map, this.player, mult);
+      this.enemies.push(...spawned);
+      this.showAlert(`Oleada aérea ${this.wave}/${this.level.waves.length}`, 'attack', 3);
+      this.tutorial?.notify('wave_start');
+      return;
+    }
+    // Oleada activa: los puestos AA en tierra no bloquean el avance de oleadas
+    if (countAliveAirCombat(this.enemies) === 0) {
+      this.waveActive = false;
+      this.waveTimer = 2.0;
+      if (this.wave >= this.level.waves.length) this.allWavesDone = true;
+    }
+  }
+
+  handleAirCollisions() {
+    const zoom = this.airZoom || AIR_CAMERA_ZOOM;
+    const playerHit = 16 / Math.max(zoom, 0.5);
+    for (const bullet of this.bullets) {
+      if (!bullet.alive) continue;
+      if (bullet.owner === 'player') {
+        for (const enemy of this.enemies) {
+          if (!enemy.alive) continue;
+          if (Math.hypot(bullet.x - enemy.x, bullet.y - enemy.y) < enemy.getHitRadius()) {
+            bullet.alive = false;
+            if (bullet.explosive) {
+              this.doAirExplosion(bullet.x, bullet.y, bullet.radius || 36, bullet.damage, 'player');
+            } else {
+              const wasAlive = enemy.alive;
+              enemy.takeDamage(bullet.damage);
+              if (!enemy.alive && wasAlive) {
+                this.registerEnemyKill(enemy, 'player');
+                this.effects.addKillMarker(enemy.x, enemy.y, !!enemy.isBoss);
+                this.audio.playExplosion();
+                if (enemy.isGround) this.tutorial?.notify('aa_kill');
+                else this.tutorial?.notify('fire');
+              }
+            }
+            break;
+          }
+        }
+      } else if (bullet.owner === 'enemy') {
+        if (Math.hypot(bullet.x - this.player.x, bullet.y - this.player.y) < playerHit) {
+          bullet.alive = false;
+          if (bullet.explosive) {
+            this.doAirExplosion(bullet.x, bullet.y, bullet.radius || 28, bullet.damage, 'enemy');
+          } else {
+            this.player.takeDamage(bullet.damage);
+          }
+        }
+      }
+    }
+  }
+
+  doAirExplosion(x, y, radius, damage, source = 'player') {
+    this.explosions.push({ x, y, radius, life: 0.35 });
+    this.audio.playExplosion();
+    this.effects.addExplosionShake(x, y, radius, this.player.x, this.player.y);
+    if (source === 'enemy') {
+      const pd = Math.hypot(x - this.player.x, y - this.player.y);
+      if (pd < radius) this.player.takeDamage(damage * (1 - pd / radius));
+      return;
+    }
+    for (const enemy of this.enemies) {
+      if (!enemy.alive) continue;
+      const dist = Math.hypot(x - enemy.x, y - enemy.y);
+      if (dist < radius + (enemy.radius || 0) * 0.3) {
+        const wasAlive = enemy.alive;
+        enemy.takeDamage(damage * (1 - dist / Math.max(radius, 1)));
+        if (!enemy.alive && wasAlive) {
+          this.registerEnemyKill(enemy, 'player');
+          this.effects.addKillMarker(enemy.x, enemy.y, !!enemy.isBoss);
+          if (enemy.isGround) this.tutorial?.notify('aa_kill');
+        }
+      }
+    }
+  }
+
+  checkAirVictory() {
+    if (!this.bossDefeated) return;
+    if (countAliveGroundPosts(this.enemies) > 0) {
+      if (!this._aaVictoryHint) {
+        this._aaVictoryHint = true;
+        this.showAlert('¡Jefe abajo! Destruí los puestos AA en tierra', 'fog', 4);
+      }
+      this.airReadyToLand = false;
+      return;
+    }
+    // Objetivos listos: hay que volver al portaaviones
+    this.airReadyToLand = true;
+    if (!this._returnCarrierHint) {
+      this._returnCarrierHint = true;
+      this.showAlert('✔ Objetivos cumplidos — volvé al ARA 25 de Mayo', 'attack', 5);
+      this.bannerText = 'VOLVÉ AL PORTAAVIONES';
+      this.bannerTimer = 3.5;
+    }
+    if (!isNearHomeCarrier(this.player, this.homeCarrier, CARRIER_RETURN_RADIUS)) return;
+    this.tutorial?.notify('victory');
+    this.showAlert('Aterrizaje — misión cumplida', 'attack', 2);
+    this.state = 'victory';
+  }
+
+  renderAirCombat() {
+    if (!this.map || !this.mapCache) return;
+    const zoom = this.airZoom || AIR_CAMERA_ZOOM;
+    const renderCam = this.camera;
+    const viewW = this.canvas.width / zoom;
+    const viewH = this.canvas.height / zoom;
+
+    drawSkyBackground(this.ctx, this.canvas.width, this.canvas.height, this.atmosphere, this.frameTime);
+
+    this.ctx.save();
+    this.ctx.scale(zoom, zoom);
+    drawMapCached(this.ctx, this.mapCache, renderCam, viewW, viewH);
+    this.ctx.translate(-renderCam.x, -renderCam.y);
+
+    for (const bomb of this.bombs || []) {
+      this.ctx.fillStyle = '#2c3e50';
+      this.ctx.beginPath();
+      this.ctx.arc(bomb.x, bomb.y, 4, 0, Math.PI * 2);
+      this.ctx.fill();
+    }
+    if (this.homeCarrier) {
+      if (this.airReadyToLand) {
+        const pulse = 0.35 + Math.sin(this.frameTime * 0.008) * 0.2;
+        this.ctx.beginPath();
+        this.ctx.arc(this.homeCarrier.x, this.homeCarrier.y, CARRIER_RETURN_RADIUS, 0, Math.PI * 2);
+        this.ctx.fillStyle = `rgba(46, 204, 113, ${pulse * 0.35})`;
+        this.ctx.fill();
+        this.ctx.strokeStyle = `rgba(46, 204, 113, ${0.55 + pulse})`;
+        this.ctx.lineWidth = 2.5;
+        this.ctx.stroke();
+      }
+      this.ctx.save();
+      this.ctx.translate(this.homeCarrier.x, this.homeCarrier.y);
+      drawFriendlyCarrier(this.ctx, this.homeCarrier.angle);
+      this.ctx.restore();
+      this.ctx.fillStyle = 'rgba(236,240,241,0.85)';
+      this.ctx.font = 'bold 11px Segoe UI, sans-serif';
+      this.ctx.textAlign = 'center';
+      this.ctx.fillText(this.homeCarrier.name, this.homeCarrier.x, this.homeCarrier.y + 46);
+      if (this.airReadyToLand) {
+        this.ctx.fillStyle = 'rgba(46, 204, 113, 0.95)';
+        this.ctx.font = 'bold 13px Segoe UI, sans-serif';
+        this.ctx.fillText('◀ VOLVER A CUBIERTA ▶', this.homeCarrier.x, this.homeCarrier.y - 58);
+      }
+    }
+    for (const bullet of this.bullets) {
+      if (bullet.alive !== false) drawBullet(this.ctx, bullet);
+    }
+    for (const enemy of this.enemies) enemy.draw(this.ctx);
+    this.player.draw(this.ctx);
+    for (const ex of this.explosions) {
+      drawExplosion(this.ctx, ex.x, ex.y, ex.radius * (ex.life / 0.35));
+    }
+    this.ctx.restore();
+
+    if (this.weather?.fogActive) {
+      drawFogVision(
+        this.ctx,
+        { x: (this.player.x - renderCam.x) * zoom, y: (this.player.y - renderCam.y) * zoom },
+        { x: 0, y: 0 },
+        this.canvas.width,
+        this.canvas.height,
+        this.weather.fogIntensity,
+      );
+    }
+    this.weather?.drawOverlay(this.ctx, this.canvas.width, this.canvas.height);
+    drawAtmosphereTint(this.ctx, this.canvas.width, this.canvas.height, this.atmosphere);
+    drawAtmosphericVignette(this.ctx, this.canvas.width, this.canvas.height);
+    this.ctx.save();
+    this.ctx.scale(zoom, zoom);
+    this.effects.drawWorldMarkers(this.ctx, renderCam);
+    this.ctx.restore();
+    this.effects.drawScreenOverlay(this.ctx, this.canvas.width, this.canvas.height);
+    drawCrosshair(this.ctx, this.input.mouse.x, this.input.mouse.y);
+
+    if (this.briefingTimer > 0) {
+      drawMissionBriefing(
+        this.ctx, this.level, this.briefingTimer, this.briefingDuration,
+        this.canvas.width, this.canvas.height,
+      );
+    }
+    if (this.bannerTimer > 0) {
+      drawLevelBanner(this.ctx, this.bannerText, this.bannerTimer, this.canvas.width, this.canvas.height);
+    }
+    for (const alert of this.alerts.slice(-2)) {
+      drawWarningSign(
+        this.ctx, alert.text, alert.type, alert.timer, alert.duration,
+        this.canvas.width, this.canvas.height, this.frameTime, 0,
+      );
+    }
+
+    if (this.minimapCache && this.frameCount % 2 === 0) {
+      drawMinimap(this.minimapCtx, this.minimapCache, this.player, [], this.enemies);
+    }
+
+    const airTutorialHint = this.tutorial?.getHint();
+    if (airTutorialHint && this.state === 'playing' && this.briefingTimer <= 0) {
+      drawTutorialHint(
+        this.ctx, airTutorialHint, this.canvas.width, this.canvas.height, false,
+      );
+    }
+
+    this.hud.update(
+      this.player, this.wave, this.kills, this.playerKills, this.allyKills, this.allies,
+      this.weather, this.bossActive, this.mortar,
+    );
+    this.syncAirHudLabels();
+    this.missionTracker.update(this);
+  }
+
+  syncAirHudLabels() {
+    const w0 = this.player?.weaponDefs?.[0]?.name || 'Cañón';
+    const w1 = this.player?.weaponDefs?.[1]?.name || 'Misil';
+    const names = document.querySelectorAll('.weapon-slot .weapon-name');
+    if (names[0]) names[0].textContent = w0.length > 12 ? w0.slice(0, 11) + '…' : w0;
+    if (names[1]) names[1].textContent = w1.length > 12 ? w1.slice(0, 11) + '…' : w1;
+    if (names[2]) names[2].textContent = '—';
+    if (names[3]) names[3].textContent = '—';
+    this.player.grenades = this.player.bombs;
+    const rows = document.querySelectorAll('#hud .stats-box > div');
+    for (const row of rows) {
+      const label = row.querySelector('.stat-label');
+      if (label && /GRANADA|BOMBA/i.test(label.textContent || '')) {
+        label.textContent = 'BOMBAS';
+      }
+      if (label && /AVIÓN|ALIADO/i.test(label.textContent || '')) {
+        label.textContent = 'AVIÓN';
+        const val = row.querySelector('#stat-allies');
+        if (val) val.textContent = this.player.aircraftName || '—';
+      }
+    }
+    const box = document.querySelector('#hud .controls-box');
+    if (box && !box.dataset.airMode) {
+      box.dataset.airMode = '1';
+      box.dataset.landHtml = box.innerHTML;
+      box.innerHTML = `
+        <div><kbd>W</kbd> Despegar (en cubierta)</div>
+        <div><kbd>WASD</kbd> Mover libre</div>
+        <div><kbd>Mouse</kbd> Apuntar / Cañón</div>
+        <div><kbd>Clic der.</kbd> Misil</div>
+        <div><kbd>G</kbd> Bombas (AA tierra)</div>
+        <div><kbd>R</kbd> Recargar</div>
+        <div><kbd>Esc</kbd> Pausa</div>
+      `;
+    }
+  }
+
+  restoreLandControlsBox() {
+    const box = document.querySelector('#hud .controls-box');
+    if (box?.dataset.airMode && box.dataset.landHtml) {
+      box.innerHTML = box.dataset.landHtml;
+      delete box.dataset.airMode;
+      delete box.dataset.landHtml;
+    }
   }
 
   getDefeatSnapshot() {
@@ -469,6 +1068,7 @@ export class Game {
   }
 
   persistMissionSave() {
+    if (this.combatMode === 'aire') return;
     const data = this.getMissionSaveData();
     if (data) saveMission(data);
   }
@@ -647,6 +1247,11 @@ export class Game {
     if (this.input.wasPressed('Escape')) {
       this.togglePause();
       this.input.clearFrame();
+      return;
+    }
+
+    if (this.combatMode === 'aire') {
+      this.updateAirCombat(dt);
       return;
     }
 
@@ -1268,6 +1873,12 @@ export class Game {
     if (!['playing', 'paused', 'ammo-shop', 'victory', 'defeat'].includes(this.state)) return;
     if (!this.map || !this.mapCache) return;
 
+    if (this.combatMode === 'aire') {
+      this.renderAirCombat();
+      this.frameCount = (this.frameCount || 0) + 1;
+      return;
+    }
+
     const renderCam = this.camera;
 
     drawSkyBackground(this.ctx, this.canvas.width, this.canvas.height, this.atmosphere, this.frameTime);
@@ -1478,12 +2089,13 @@ export function initGame() {
   const exitGuard = createExitGuard(game);
 
   const menu = new MenuManager(LEVELS, {
-    onStart: (levelId) => {
+    onStart: (levelId, frontId = 'tierra') => {
       clearMissionSave();
       exitGuard.arm();
       game.unlockAudio().then(() => {
-        game.startLevel(levelId);
-        game.showBanner(LEVELS[levelId].name);
+        game.startLevel(levelId, null, frontId);
+        const catalog = frontId === 'aire' ? AIR_LEVELS : LEVELS;
+        game.showBanner(catalog[levelId]?.name || 'Misión');
       });
     },
     onContinueMission: () => {
@@ -1506,7 +2118,8 @@ export function initGame() {
       clearMissionSave();
       exitGuard.arm();
       game.ensureAudio();
-      game.startLevel(game.level.id);
+      const front = game.combatMode === 'aire' ? 'aire' : 'tierra';
+      game.startLevel(game.level.id, null, front);
       game.showBanner(game.level.name);
     },
     onPauseMenu: () => {
@@ -1537,7 +2150,7 @@ export function initGame() {
       console.warn('No se pudo activar el audio:', err);
     }
     unlockScreen?.classList.remove('active');
-    menu.showMenu();
+    menu.showFrontSelect();
   };
 
   unlockBtn?.addEventListener('click', doUnlock);
@@ -1550,7 +2163,8 @@ export function initGame() {
     origUpdate(dt);
     if (game.state === 'victory') {
       exitGuard.disarm();
-      const isFinal = game.level.id >= LEVELS.length - 1;
+      const catalogLen = game.combatMode === 'aire' ? AIR_LEVELS.length : LEVELS.length;
+      const isFinal = game.level.id >= catalogLen - 1;
       const stats = game.getMissionStats();
       clearMissionSave();
       recordMissionVictory(stats, game.level.id);

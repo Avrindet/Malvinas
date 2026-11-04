@@ -30,7 +30,7 @@
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png">
   <link rel="apple-touch-icon" href="assets/icon-512.png">
 
-  <link rel="stylesheet" href="css/styles.css?v=17">
+  <link rel="stylesheet" href="css/styles.css?v=25">
 </head>
 <body>
   <div id="game-container">
@@ -131,6 +131,20 @@
       </div>
     </div>
 
+    <!-- Elección de frente: Tierra / Aire / Agua -->
+    <div id="front-select-screen" class="overlay">
+      <div class="overlay-content front-select-panel">
+        <h1>Elegí tu frente</h1>
+        <p class="subtitle">Tierra, aire o agua — la reivindicación se pelea en todos los ámbitos</p>
+        <div id="front-select-options" class="front-select-options"></div>
+        <p id="front-select-hint" class="front-select-hint"></p>
+        <div class="overlay-actions front-select-actions">
+          <button id="btn-front-continue" type="button">Continuar</button>
+          <button id="btn-donate-front" type="button" class="btn-secondary btn-donate">Donar al proyecto</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Pantallas de overlay -->
     <div id="menu-screen" class="overlay">
       <div class="overlay-content menu-layout">
@@ -150,13 +164,28 @@
             <button id="btn-install" type="button" class="btn-install">Instalar</button>
             <button id="btn-install-dismiss" type="button" class="install-dismiss" aria-label="Cerrar">×</button>
           </div>
+          <div id="front-switcher" class="front-switcher">
+            <p class="difficulty-heading">Frente de combate</p>
+            <div id="front-switcher-options" class="front-switcher-options"></div>
+          </div>
+          <div id="hangar-select" class="hangar-select" hidden>
+            <p class="difficulty-heading">Hangar — elegí tu avión</p>
+            <div id="hangar-options" class="hangar-options"></div>
+            <p id="hangar-detail" class="hangar-detail"></p>
+          </div>
           <div id="difficulty-select" class="difficulty-select">
             <p class="difficulty-heading">Dificultad</p>
             <div id="difficulty-options" class="difficulty-options"></div>
           </div>
           <div id="level-select"></div>
+          <div id="front-coming-soon" class="front-coming-soon" hidden>
+            <p class="front-coming-soon-title">Campaña en preparación</p>
+            <p id="front-coming-soon-text" class="front-coming-soon-text"></p>
+            <button id="btn-front-pick-again" type="button" class="btn-secondary">Cambiar de frente</button>
+          </div>
           <button id="btn-continue-mission" type="button" class="btn-secondary" disabled>Continuar misión guardada</button>
           <button id="btn-start">Comenzar misión</button>
+          <button id="btn-donate-menu" type="button" class="btn-secondary btn-donate">Donar al proyecto</button>
           <button id="btn-tribute" type="button" class="btn-secondary btn-tribute">Homenaje</button>
           <button id="btn-profile" type="button" class="btn-secondary btn-profile">Estadísticas y medallas</button>
           <button id="btn-share-menu" type="button" class="btn-secondary btn-share">Compartir juego</button>
@@ -175,6 +204,7 @@
         <p class="map-caption">Territorio reivindicado en el archipiélago</p>
         <div class="overlay-actions victory-actions">
           <button id="btn-next">Siguiente región</button>
+          <button id="btn-donate-victory" type="button" class="btn-secondary btn-donate">Donar al proyecto</button>
           <button id="btn-share-victory" type="button" class="btn-secondary btn-share">Compartir victoria</button>
           <button id="btn-menu" class="btn-secondary">Menú principal</button>
         </div>
@@ -183,13 +213,19 @@
 
     <div id="campaign-victory-screen" class="overlay">
       <div class="overlay-content campaign-victory">
-        <h1 class="campaign-title">¡Malvinas reivindicadas!</h1>
-        <p class="campaign-subtitle">En memoria de los caídos — la soberanía continúa</p>
+        <h1 id="campaign-title" class="campaign-title">¡Frente conquistado!</h1>
+        <p id="campaign-subtitle" class="campaign-subtitle">En memoria de los caídos — la soberanía continúa</p>
+        <div id="front-conquer-banner" class="front-conquer-banner">
+          <p id="front-conquer-message" class="front-conquer-message"></p>
+          <div id="front-conquer-next" class="front-conquer-next"></div>
+        </div>
         <canvas id="campaign-map" width="400" height="260"></canvas>
         <p class="map-caption">Todo el archipiélago — territorio argentino</p>
         <div id="campaign-stats" class="campaign-stats"></div>
-        <p class="campaign-message">Las seis regiones han sido recuperadas. Por los que no volvieron, y por las generaciones que vendrán: Las islas Malvinas son argentinas.</p>
+        <p id="campaign-message" class="campaign-message">Las seis regiones han sido recuperadas. Por los que no volvieron, y por las generaciones que vendrán: Las islas Malvinas son argentinas.</p>
         <div class="overlay-actions victory-actions">
+          <button id="btn-campaign-next-front" type="button">Elegir otro frente</button>
+          <button id="btn-donate-campaign" type="button" class="btn-secondary btn-donate">Donar al proyecto</button>
           <button id="btn-campaign-credits" class="btn-secondary">Ver homenaje</button>
           <button id="btn-share-campaign" type="button" class="btn-secondary btn-share">Compartir logro</button>
           <button id="btn-campaign-menu">Menú principal</button>
@@ -259,6 +295,32 @@
           <button id="btn-ammo-confirm">Recibir munición</button>
         </div>
         <button id="btn-ammo-close" class="btn-secondary">Cerrar — seguir sin balas</button>
+      </div>
+    </div>
+
+    <div id="aircraft-shop-screen" class="overlay">
+      <div class="overlay-content abono-panel aircraft-shop-panel">
+        <h1>Desbloquear avión</h1>
+        <p id="aircraft-shop-desc"></p>
+        <div class="ammo-shop-weapon">
+          <span>Avión:</span>
+          <strong id="aircraft-shop-name">Mirage III</strong>
+        </div>
+        <p id="aircraft-shop-role" class="aircraft-shop-role"></p>
+        <div class="abono-price">
+          <span>Precio:</span>
+          <strong id="aircraft-shop-amount"></strong>
+        </div>
+        <p class="abono-note">Tras el pago, confirmá para desbloquearlo de forma permanente en este dispositivo. Skyhawk y Dagger son gratis.</p>
+        <button id="btn-aircraft-pay" class="btn-abono">Pagar y desbloquear</button>
+        <div id="aircraft-confirm-box" style="display:none">
+          <label class="abono-check">
+            <input type="checkbox" id="aircraft-paid-check">
+            Confirmo que realicé el pago
+          </label>
+          <button id="btn-aircraft-confirm">Desbloquear avión</button>
+        </div>
+        <button id="btn-aircraft-close" class="btn-secondary">Cancelar</button>
       </div>
     </div>
 
@@ -342,6 +404,6 @@
       });
     })();
   </script>
-  <script type="module" src="js/main.js?v=12"></script>
+  <script type="module" src="js/main.js?v=23"></script>
 </body>
 </html>

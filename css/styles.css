@@ -1754,6 +1754,9 @@ body.mortar-mode .touch-btn-mortar {
 
   #menu-screen .install-banner,
   #menu-screen .payment-setup-notice,
+  #menu-screen .front-switcher,
+  #menu-screen .hangar-select,
+  #menu-screen .front-coming-soon,
   #menu-screen .difficulty-select,
   #menu-screen #level-select,
   #menu-screen .menu-privacy-link {
@@ -1831,122 +1834,196 @@ body.mortar-mode .touch-btn-mortar {
 
 @media (max-width: 700px) {
   #menu-screen {
-    overflow: hidden;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    align-items: flex-start;
   }
 
   #menu-screen > .menu-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
-    gap: 8px;
-    height: 100%;
-    max-height: 100%;
-    align-items: center;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    width: 100%;
+    max-width: 520px;
+    margin: 0 auto;
+    height: auto;
+    max-height: none;
+    min-height: 0;
   }
 
   #menu-screen .overlay-content {
-    height: 100%;
+    height: auto;
     min-height: 0;
-    justify-content: center;
-    padding: max(8px, env(safe-area-inset-top)) 10px max(8px, env(safe-area-inset-bottom));
+    justify-content: flex-start;
+    padding: max(10px, env(safe-area-inset-top)) 12px max(24px, env(safe-area-inset-bottom));
   }
 
   #menu-screen .menu-left,
   #menu-screen .menu-right {
     min-width: 0;
-    width: auto;
-    padding: 10px 8px;
+    width: 100%;
+    padding: 12px 12px;
+  }
+
+  #menu-screen .menu-left {
+    text-align: center;
   }
 
   #menu-screen .menu-left h1 {
-    font-size: clamp(22px, 7vw, 30px);
-    margin-bottom: 2px;
+    font-size: clamp(26px, 8vw, 34px);
+    margin-bottom: 4px;
   }
 
   #menu-screen .menu-left .subtitle {
-    font-size: 10px;
-    line-height: 1.2;
-    margin-bottom: 4px;
+    font-size: 12px;
+    line-height: 1.3;
+    margin-bottom: 6px;
   }
 
   #menu-screen .dedication,
   #menu-screen .map-caption {
-    font-size: 9px;
-    line-height: 1.2;
-    margin: 3px 0;
+    font-size: 11px;
+    line-height: 1.3;
+    margin: 4px 0;
   }
 
   #menu-screen #menu-map {
-    max-height: min(18vh, 130px);
-    margin: 5px auto;
+    max-height: min(22vh, 160px);
+    margin: 6px auto;
     border-width: 1px;
   }
 
   #menu-screen .menu-right {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px;
-    align-content: center;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-content: stretch;
   }
 
   #menu-screen .menu-right > * {
     min-width: 0;
-  }
-
-  #menu-screen .install-banner,
-  #menu-screen .payment-setup-notice,
-  #menu-screen .difficulty-select,
-  #menu-screen #level-select,
-  #menu-screen .menu-privacy-link {
-    grid-column: 1 / -1;
+    width: 100%;
   }
 
   #menu-screen .install-banner {
-    gap: 4px;
-    padding: 5px 6px;
-    margin-bottom: 1px;
-    font-size: 9px;
+    gap: 6px;
+    padding: 8px 10px;
+    margin-bottom: 0;
+    font-size: 12px;
   }
 
   #menu-screen .install-banner-text span {
-    font-size: 8px;
+    font-size: 11px;
   }
 
   #menu-screen .install-banner button {
-    padding: 5px 7px;
+    padding: 8px 10px;
     margin: 0;
-    font-size: 10px;
+    font-size: 12px;
   }
 
   #menu-screen .payment-setup-notice {
-    padding: 4px 5px;
+    padding: 8px 10px;
     margin: 0;
-    font-size: 8px;
-    line-height: 1.15;
+    font-size: 11px;
+    line-height: 1.35;
   }
 
-  #menu-screen .difficulty-select {
+  #menu-screen .front-switcher,
+  #menu-screen .hangar-select,
+  #menu-screen .difficulty-select,
+  #menu-screen .front-coming-soon {
     margin: 0;
   }
 
   #menu-screen .difficulty-heading {
-    margin-bottom: 3px;
+    margin-bottom: 6px;
+    font-size: 11px;
+  }
+
+  #menu-screen .front-switcher-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  #menu-screen .front-switch-option {
+    min-height: 64px;
+    padding: 8px 4px;
+    gap: 4px;
+    overflow: hidden;
+  }
+
+  #menu-screen .front-switch-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  #menu-screen .front-switch-icon .front-icon-svg {
+    width: 32px;
+    height: 32px;
+  }
+
+  #menu-screen .front-switch-name {
+    font-size: 12px;
+  }
+
+  #menu-screen .front-switch-status {
+    font-size: 8px;
+    letter-spacing: 0.02em;
+    line-height: 1.15;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #menu-screen .hangar-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  #menu-screen .hangar-option {
+    padding: 6px 4px;
+  }
+
+  #menu-screen .hangar-preview {
+    width: 44px;
+    height: 44px;
+  }
+
+  #menu-screen .hangar-name {
+    font-size: 10px;
+  }
+
+  #menu-screen .hangar-role {
+    display: none;
+  }
+
+  #menu-screen .hangar-price {
     font-size: 9px;
+  }
+
+  #menu-screen .hangar-detail {
+    font-size: 11px;
+    margin-top: 6px;
   }
 
   #menu-screen .difficulty-options {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 3px;
+    gap: 6px;
   }
 
   #menu-screen .difficulty-option {
-    padding: 5px 2px;
+    padding: 8px 4px;
     text-align: center;
-    border-radius: 4px;
+    border-radius: 6px;
   }
 
   #menu-screen .difficulty-option-name {
-    font-size: 9px;
+    font-size: 11px;
     white-space: nowrap;
   }
 
@@ -1957,22 +2034,23 @@ body.mortar-mode .touch-btn-mortar {
   #menu-screen #level-select {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 3px;
+    gap: 6px;
     margin: 0;
   }
 
   #menu-screen .level-option {
-    padding: 5px 6px;
+    padding: 10px 8px;
     margin: 0;
-    border-radius: 4px;
+    border-radius: 6px;
     min-height: 0;
   }
 
   #menu-screen .level-option .level-name {
-    font-size: 10px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-size: 12px;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+    line-height: 1.25;
   }
 
   #menu-screen .level-option .level-desc {
@@ -1980,47 +2058,57 @@ body.mortar-mode .touch-btn-mortar {
   }
 
   #menu-screen .menu-right > button {
+    display: block;
     width: 100%;
     min-width: 0;
     margin: 0;
-    padding: 8px 4px;
-    min-height: 32px;
-    border-radius: 5px;
-    font-size: 10px;
-    line-height: 1.1;
+    padding: 12px 10px;
+    min-height: 44px;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.2;
   }
 
   #menu-screen .menu-right #btn-continue-mission,
   #menu-screen .menu-right #btn-start {
-    grid-column: 1 / -1;
     margin: 0;
   }
 
-  #menu-screen .menu-right .btn-tribute {
+  #menu-screen .menu-right #btn-start {
+    font-size: 16px;
+    min-height: 48px;
+  }
+
+  #menu-screen .menu-right .btn-tribute,
+  #menu-screen .menu-right .btn-donate,
+  #menu-screen .menu-right .btn-profile,
+  #menu-screen .menu-right .btn-share,
+  #menu-screen .menu-right .btn-install-menu {
     margin: 0;
-    font-size: 10px;
+    font-size: 13px;
   }
 
   #menu-screen .menu-privacy-link {
-    margin-top: 1px;
-    font-size: 8px;
+    margin-top: 4px;
+    font-size: 11px;
+    text-align: center;
   }
 }
 
 @media (max-width: 700px) and (max-height: 650px) {
-  #menu-screen .menu-left .dedication,
-  #menu-screen .menu-left .map-caption {
+  #menu-screen .menu-left .dedication {
     display: none;
   }
 
   #menu-screen #menu-map {
-    max-height: 15vh;
+    max-height: 14vh;
   }
+}
 
-  #menu-screen .menu-right > button {
-    padding-top: 6px;
-    padding-bottom: 6px;
-    min-height: 28px;
+/* Celular muy angosto: hangar en 2 columnas */
+@media (max-width: 380px) {
+  #menu-screen .hangar-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -2096,5 +2184,390 @@ body.mortar-mode .touch-btn-mortar {
 
   #audio-unlock-screen .audio-unlock-panel {
     padding: 14px 16px 18px;
+  }
+}
+/* —— Frentes Tierra / Aire / Agua —— */
+.front-select-panel {
+  max-width: 720px;
+  text-align: center;
+}
+
+.front-select-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  margin: 18px 0 12px;
+}
+
+.front-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 14px 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid #3d4a55;
+  border-radius: 10px;
+  color: #ecf0f1;
+  cursor: pointer;
+  min-height: 160px;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.front-card:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.front-card.selected {
+  border-color: #74b9ff;
+  background: rgba(116, 185, 255, 0.14);
+  box-shadow: 0 0 0 1px rgba(116, 185, 255, 0.35);
+}
+
+.front-card.conquered {
+  border-color: rgba(46, 204, 113, 0.55);
+}
+
+.front-card-icon {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.front-card-name {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.front-card-desc {
+  font-size: 11px;
+  color: #aeb6bf;
+  line-height: 1.35;
+}
+
+.front-card-status {
+  margin-top: auto;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #74b9ff;
+}
+
+.front-card.conquered .front-card-status {
+  color: #2ecc71;
+}
+
+.front-select-hint {
+  color: #cfd8dc;
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 8px 0 16px;
+  min-height: 2.8em;
+}
+
+.front-select-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+
+.hangar-select {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.hangar-options {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.hangar-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 6px 4px 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid #3d4a55;
+  border-radius: 8px;
+  color: #ecf0f1;
+  cursor: pointer;
+  min-height: 0;
+}
+
+.hangar-option.selected {
+  border-color: #74b9ff;
+  background: rgba(116, 185, 255, 0.16);
+  box-shadow: 0 0 0 1px rgba(116, 185, 255, 0.25);
+}
+
+.hangar-preview {
+  width: 56px;
+  height: 56px;
+  image-rendering: auto;
+}
+
+.hangar-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.hangar-name {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.hangar-role {
+  font-size: 9px;
+  color: #95a5a6;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.hangar-price {
+  font-size: 10px;
+  font-weight: 700;
+  color: #2ecc71;
+  margin-top: 2px;
+}
+
+.hangar-option.locked {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
+.hangar-option.locked .hangar-price {
+  color: #f1c40f;
+}
+
+.hangar-option.locked .hangar-preview {
+  filter: grayscale(0.45) brightness(0.85);
+}
+
+.aircraft-shop-role {
+  color: #b0bec5;
+  font-size: 13px;
+  line-height: 1.4;
+  margin: 6px 0 12px;
+  text-align: left;
+}
+
+.hangar-detail {
+  margin: 8px 0 0;
+  color: #b0bec5;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+@media (max-width: 900px) {
+  .hangar-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .hangar-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.front-switcher {
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.front-switcher-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.front-switch-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 8px 4px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid #3d4a55;
+  border-radius: 8px;
+  color: #ecf0f1;
+  cursor: pointer;
+  min-height: 52px;
+}
+
+.front-switch-option.selected {
+  border-color: #74b9ff;
+  background: rgba(116, 185, 255, 0.16);
+}
+
+.front-switch-option.conquered {
+  border-color: rgba(46, 204, 113, 0.5);
+}
+
+.front-switch-name {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.front-switch-status {
+  font-size: 9px;
+  color: #95a5a6;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.front-coming-soon {
+  background: rgba(241, 196, 15, 0.08);
+  border: 1px solid rgba(241, 196, 15, 0.35);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 10px;
+  text-align: left;
+}
+
+.front-coming-soon-title {
+  color: #f1c40f;
+  font-size: 13px;
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+
+.front-coming-soon-text {
+  color: #cfd8dc;
+  font-size: 12px;
+  line-height: 1.4;
+  margin: 0 0 10px;
+}
+
+.front-conquer-banner {
+  width: 100%;
+  max-width: 520px;
+  margin: 10px auto 14px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: rgba(116, 185, 255, 0.12);
+  border: 1px solid rgba(116, 185, 255, 0.4);
+}
+
+.front-conquer-message {
+  color: #ecf0f1;
+  font-size: 15px;
+  line-height: 1.45;
+  margin: 0 0 10px;
+}
+
+.front-conquer-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.front-next-chip {
+  margin: 0;
+  padding: 8px 12px;
+  min-width: 0;
+  font-size: 13px;
+  background: #1a2330;
+  border: 1px solid #3d4a55;
+  border-radius: 999px;
+}
+
+.btn-donate {
+  border-color: rgba(241, 196, 15, 0.45) !important;
+  color: #f9e79f !important;
+}
+
+@media (max-width: 700px) {
+  .front-select-options {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .front-card {
+    min-height: 0;
+    padding: 10px 12px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    text-align: left;
+    align-items: flex-start;
+  }
+
+  .front-card-icon {
+    font-size: 22px;
+  }
+
+  .front-card-name {
+    font-size: 15px;
+  }
+
+  .front-card-desc {
+    width: 100%;
+  }
+}
+
+.front-icon-svg {
+  width: 48px;
+  height: 48px;
+  display: block;
+}
+
+.front-card-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+}
+
+.front-switch-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+}
+
+.front-switch-icon .front-icon-svg {
+  width: 28px;
+  height: 28px;
+}
+
+.front-next-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.front-next-chip-icon {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+}
+
+.front-next-chip-icon .front-icon-svg {
+  width: 22px;
+  height: 22px;
+}
+
+@media (max-width: 700px) {
+  .front-card-icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .front-card-icon .front-icon-svg {
+    width: 40px;
+    height: 40px;
   }
 }

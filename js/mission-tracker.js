@@ -12,9 +12,6 @@ import { evaluateBonusObjectives } from './bonus-objectives.js';
  */
 export function evaluateMissionProgress(game) {
   const level = game.level;
-  const totalAllies = game.allies.length;
-  const rescued = game.allies.filter((a) => a.rescued).length;
-  const wounded = game.allies.some((a) => a.rescued && a.wounded);
   const wavesTotal = level.waves.length;
   const wavesDone = game.bossSpawned || game.allWavesDone || game.bossDefeated;
 
@@ -24,6 +21,37 @@ export function evaluateMissionProgress(game) {
   else if (game.waveActive) wavesCompleted = Math.max(0, game.wave - 1);
   else wavesCompleted = Math.min(game.wave, wavesTotal);
 
+  if (game.combatMode === 'aire') {
+    const bossName = level.boss?.name ?? 'jefe aéreo';
+    /** @type {MissionObjective[]} */
+    const airPrimary = [
+      {
+        id: 'survive',
+        text: 'Mantener el A-4 Skyhawk en vuelo',
+        done: !!game.player?.alive,
+        required: true,
+      },
+      {
+        id: 'waves',
+        text: `Repeler oleadas aéreas (${wavesCompleted}/${wavesTotal})`,
+        done: wavesDone,
+        required: true,
+      },
+      {
+        id: 'boss',
+        text: `Derrotar al jefe: ${bossName}`,
+        done: game.bossDefeated,
+        required: true,
+      },
+    ];
+    const requiredTotal = airPrimary.length;
+    const requiredDone = airPrimary.filter((o) => o.done).length;
+    return { primary: airPrimary, bonus: [], requiredDone, requiredTotal };
+  }
+
+  const totalAllies = game.allies.length;
+  const rescued = game.allies.filter((a) => a.rescued).length;
+  const wounded = game.allies.some((a) => a.rescued && a.wounded);
   const bossName = BOSS_CONFIGS[level.id]?.name ?? 'jefe enemigo';
 
   /** @type {MissionObjective[]} */

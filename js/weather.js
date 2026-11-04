@@ -6,11 +6,15 @@ export const WEATHER = {
 };
 
 export class WeatherSystem {
-  constructor(baseType = WEATHER.CLEAR) {
+  constructor(baseType = WEATHER.CLEAR, options = {}) {
     this.baseType = baseType;
     this.type = baseType;
+    this.airMode = !!options.airMode;
+    this.mildAir = !!options.mildAir || (this.airMode && baseType === WEATHER.CLEAR);
     this.windAngle = Math.random() * Math.PI * 2;
-    this.windStrength = 0.015 + Math.random() * 0.025;
+    this.windStrength = this.airMode
+      ? (this.mildAir ? 0.012 + Math.random() * 0.015 : 0.04 + Math.random() * 0.05)
+      : 0.015 + Math.random() * 0.025;
     this.time = 0;
 
     this.fogState = 'idle';
@@ -18,7 +22,17 @@ export class WeatherSystem {
     this.fogIntensity = 0.7;
     this.fogTimer = 0;
     this.fogWarningTimer = 0;
-    this.fogRollTimer = 8 + Math.random() * 14;
+    this.fogRollTimer = this.mildAir
+      ? 25 + Math.random() * 20
+      : this.airMode ? 5 + Math.random() * 10 : 8 + Math.random() * 14;
+
+    // Ráfagas fuertes (sobre todo combate aéreo)
+    this.gustState = 'idle';
+    this.gustTimer = 0;
+    this.gustCooldown = this.mildAir ? 9999 : this.airMode ? 4 + Math.random() * 6 : 9999;
+    this.gustStrength = 0;
+    this.gustAngle = this.windAngle;
+    this.gustWarningTimer = 0;
   }
 
   get fogWarningActive() {
@@ -54,19 +68,72 @@ export class WeatherSystem {
   }
 
   getWindDrift() {
-    if (this.baseType !== WEATHER.WIND) return { x: 0, y: 0 };
+    if (this.baseType !== WEATHER.WIND && !this.airMode) return { x: 0, y: 0 };
+    const mult = this.airMode ? (this.gustState === 'active' ? 220 : 90) : 80;
+    const ang = this.gustState === 'active' ? this.gustAngle : this.windAngle;
     return {
-      x: Math.cos(this.windAngle) * this.windStrength * 80,
-      y: Math.sin(this.windAngle) * this.windStrength * 80,
+      x: Math.cos(ang) * this.windStrength * mult,
+      y: Math.sin(ang) * this.windStrength * mult,
     };
   }
 
+  /** Empuje sobre el avión (px/s * dt). Ráfagas fuertes desplazan la nave. */
+  getAirPlaneDrift(dt) {
+    if (!this.airMode) return { x: 0, y: 0 };
+    if (this.mildAir && this.gustState !== 'active') {
+      return {
+        x: Math.cos(this.windAngle) * 12 * dt,
+        y: Math.sin(this.windAngle) * 12 * dt,
+      };
+    }
+    const baseSpeed = 45 + this.windStrength * 900;
+    let speed = baseSpeed;
+    let ang = this.windAngle;
+    if (this.gustState === 'active') {
+      speed += this.gustStrength;
+      ang = this.gustAngle;
+    }
+    return {
+      x: Math.cos(ang) * speed * dt,
+      y: Math.sin(ang) * speed * dt,
+    };
+  }
+
+  get gustWarningActive() {
+    return this.gustState === 'warning';
+  }
+
+  get gustActive() {
+    return this.gustState === 'active';
+  }
+
+  startGustWarning() {
+    this.gustState = 'warning';
+    this.gustWarningTimer = 2.2;
+    this.gustAngle = this.windAngle + (Math.random() - 0.5) * 1.2;
+  }
+
+  triggerGust() {
+    this.gustState = 'active';
+    this.gustTimer = 1.6 + Math.random() * 1.8;
+    this.gustStrength = 160 + Math.random() * 200;
+  }
+
+  endGust() {
+    this.gustState = 'idle';
+    this.gustStrength = 0;
+    this.gustCooldown = 5 + Math.random() * 9;
+  }
+
   getLabel() {
+    if (this.gustWarningActive) return '¡Ráfaga entrante!';
+    if (this.gustActive) return 'Ráfaga fuerte';
     if (this.fogWarningActive) return 'Niebla aproximándose...';
     if (this.fogActive) {
       const pct = Math.round(this.fogIntensity * 100);
       return `Niebla densa (${pct}%)`;
     }
+    if (this.airMode || this.baseType === WEATHER.WIND) return 'Viento patagónico';
     const labels = {
       clear: 'Despejado',
       wind: 'Viento patagónico',
@@ -77,9 +144,11 @@ export class WeatherSystem {
 
   update(dt) {
     this.time += dt;
-    if (this.baseType === WEATHER.WIND) {
-      this.windAngle += dt * 0.3;
+    if (this.baseType === WEATHER.WIND || this.airMode) {
+      this.windAngle += dt * (this.airMode ? 0.35 : 0.3);
     }
+
+    if (this.airMode) this.updateGusts(dt);
 
     if (this.fogState === 'active') {
       this.fogTimer -= dt;
@@ -91,12 +160,32 @@ export class WeatherSystem {
     } else {
       this.fogRollTimer -= dt;
       if (this.fogRollTimer <= 0) {
-        if (Math.random() < 0.32 + Math.random() * 0.18) {
+        const chance = this.airMode ? 0.45 : 0.32 + Math.random() * 0.18;
+        if (Math.random() < chance) {
           this.startFogWarning();
         } else {
-          this.fogRollTimer = 10 + Math.random() * 16;
+          this.fogRollTimer = this.airMode ? 7 + Math.random() * 12 : 10 + Math.random() * 16;
         }
       }
+    }
+  }
+
+  updateGusts(dt) {
+    if (this.gustState === 'active') {
+      this.gustTimer -= dt;
+      this.gustStrength *= 0.998;
+      if (this.gustTimer <= 0) this.endGust();
+      return;
+    }
+    if (this.gustState === 'warning') {
+      this.gustWarningTimer -= dt;
+      if (this.gustWarningTimer <= 0) this.triggerGust();
+      return;
+    }
+    this.gustCooldown -= dt;
+    if (this.gustCooldown <= 0) {
+      if (Math.random() < 0.55) this.startGustWarning();
+      else this.gustCooldown = 3 + Math.random() * 5;
     }
   }
 
@@ -116,15 +205,32 @@ export class WeatherSystem {
       ctx.fillRect(0, 0, w, h);
     }
 
-    if (this.baseType === WEATHER.WIND) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-      for (let i = 0; i < 12; i++) {
-        const y = (i / 12) * h;
-        const offset = Math.sin(this.time * 2 + i) * 20;
+    if (this.baseType === WEATHER.WIND || this.airMode) {
+      const gusting = this.gustActive;
+      const warning = this.gustWarningActive;
+      ctx.strokeStyle = gusting
+        ? 'rgba(220,235,255,0.22)'
+        : warning
+          ? 'rgba(200,220,255,0.12)'
+          : 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = gusting ? 2 : 1;
+      const lines = gusting ? 22 : 12;
+      const ang = this.gustActive ? this.gustAngle : this.windAngle;
+      const dx = Math.cos(ang);
+      const dy = Math.sin(ang);
+      for (let i = 0; i < lines; i++) {
+        const t = (i / lines);
+        const baseX = (t * w + this.time * (gusting ? 180 : 60) * dx + i * 37) % (w + 40) - 20;
+        const baseY = ((i * 97 + this.time * (gusting ? 90 : 30) * dy) % (h + 40)) - 20;
+        const len = gusting ? 50 + (i % 5) * 12 : 28;
         ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(w, y + offset);
+        ctx.moveTo(baseX, baseY);
+        ctx.lineTo(baseX + dx * len, baseY + dy * len);
         ctx.stroke();
+      }
+      if (gusting) {
+        ctx.fillStyle = 'rgba(180,200,220,0.07)';
+        ctx.fillRect(0, 0, w, h);
       }
     }
 

@@ -99,6 +99,19 @@ export function getDifficultyLabel(id = activeId) {
 }
 
 export function applyPlayerDifficulty(player, mods = activeModifiers) {
+  if (player?.isAircraft) {
+    const baseHp = player.baseMaxHealth || 100;
+    player.maxHealth = Math.max(40, Math.round(baseHp * (mods.playerHealth / 100)));
+    player.health = player.maxHealth;
+    for (let i = 0; i < player.weapons.length; i++) {
+      const baseReserve = player.baseWeapons?.[i]?.reserve ?? player.weaponDefs?.[i]?.reserve ?? 60;
+      player.weapons[i].reserve = Math.max(1, Math.round(baseReserve * mods.ammoReserveMult));
+    }
+    if (typeof player.baseBombs === 'number') {
+      player.bombs = Math.max(1, Math.round(player.baseBombs * (mods.grenades / 4)));
+    }
+    return;
+  }
   player.maxHealth = mods.playerHealth;
   player.health = mods.playerHealth;
   player.grenades = mods.grenades;

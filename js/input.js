@@ -2,7 +2,7 @@ export class Input {
   constructor(canvas) {
     this.keys = {};
     this.keysJustPressed = {};
-    this.mouse = { x: 0, y: 0, down: false, justPressed: false };
+    this.mouse = { x: 0, y: 0, down: false, justPressed: false, rightJustPressed: false };
     this.canvas = canvas;
     this.scaleX = 1;
     this.scaleY = 1;
@@ -25,11 +25,13 @@ export class Input {
     }, { passive: true });
 
     canvas.addEventListener('mousedown', (e) => {
+      this.mouse.x = e.offsetX * this.scaleX;
+      this.mouse.y = e.offsetY * this.scaleY;
       if (e.button === 0) {
-        this.mouse.x = e.offsetX * this.scaleX;
-        this.mouse.y = e.offsetY * this.scaleY;
         this.mouse.down = true;
         this.mouse.justPressed = true;
+      } else if (e.button === 2) {
+        this.mouse.rightJustPressed = true;
       }
     });
     window.addEventListener('mouseup', (e) => {
@@ -69,6 +71,7 @@ export class Input {
 
   clearFrame() {
     this.mouse.justPressed = false;
+    this.mouse.rightJustPressed = false;
     this.keysJustPressed = {};
   }
 }

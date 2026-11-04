@@ -29,15 +29,34 @@ export function openPaymentUrl(url, label = 'Pago') {
   return true;
 }
 
-export function getPaymentSetupStatus(abonoConfig, ammoConfig) {
+export function getPaymentSetupStatus(abonoConfig, ammoConfig, donationConfig = null) {
   const abono = isPaymentUrlConfigured(abonoConfig?.paymentUrl);
   const ammo = isPaymentUrlConfigured(ammoConfig?.paymentUrl);
+  const donation = donationConfig
+    ? isPaymentUrlConfigured(donationConfig?.paymentUrl)
+    : true;
   return {
     abono,
     ammo,
+    donation,
     allConfigured: abono && ammo,
     anyConfigured: abono || ammo,
+    donationConfigured: donation,
   };
+}
+
+export function openDonationUrl(donationConfig) {
+  const url = donationConfig?.paymentUrl;
+  if (!isPaymentUrlConfigured(url)) {
+    alert(
+      'Todavía no hay un link de donación configurado.\n\n'
+      + 'Para activarlo: creá un link de pago en Mercado Pago y pegalo en\n'
+      + 'js/config.js → MERCADO_PAGO_LINKS.donation\n\n'
+      + 'Guía: PAGOS.md',
+    );
+    return false;
+  }
+  return openPaymentUrl(url, donationConfig.label || 'Donación');
 }
 
 export function logPaymentSetupWarnings(status) {

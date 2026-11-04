@@ -22,6 +22,16 @@ export const MERCADO_PAGO_LINKS = {
   abono: 'https://mpago.la/12TUPgN',
   /** Comprar munición in-game — $200 ARS por defecto */
   ammo: 'https://mpago.la/2rnJPcS',
+  /**
+   * Desbloquear avión premium (Mirage / Pucará / Super Étendard).
+   * Si queda vacío, se reutiliza el link de munición.
+   */
+  aircraft: '',
+  /**
+   * Donación voluntaria para apoyar el proyecto.
+   * Creá un link de pago en Mercado Pago (monto libre o fijo) y pegalo acá.
+   */
+  donation: 'https://link.mercadopago.com.ar/lareinvindicacion',
 };
 
 /** @deprecated Usá MERCADO_PAGO_LINKS; se mantiene por compatibilidad interna. */
@@ -41,6 +51,30 @@ export const AMMO_SHOP_CONFIG = {
   paymentUrl: (MERCADO_PAGO_LINKS.ammo || '').trim() || MP_FALLBACK,
   label: 'Paquete de munición',
   description: 'Recibís un cargador de reserva completo para el arma que tenés equipada.',
+};
+
+/** Desbloqueo permanente de un avión premium del hangar. */
+export const AIRCRAFT_SHOP_CONFIG = {
+  amount: 1500,
+  currency: 'ARS',
+  paymentUrl: (MERCADO_PAGO_LINKS.aircraft || MERCADO_PAGO_LINKS.ammo || '').trim() || MP_FALLBACK,
+  label: 'Desbloquear avión',
+  description:
+    'Desbloqueás el avión elegido de forma permanente en este dispositivo. Skyhawk y Dagger son gratis.',
+};
+
+/**
+ * Donación voluntaria — monto libre (el usuario elige cuánto en Mercado Pago).
+ * Creá el link en MP como “monto a elección del pagador” / sin precio fijo.
+ */
+export const DONATION_CONFIG = {
+  amount: null,
+  currency: 'ARS',
+  openAmount: true,
+  paymentUrl: (MERCADO_PAGO_LINKS.donation || '').trim(),
+  label: 'Donar al proyecto',
+  description:
+    'Donación voluntaria: elegís vos el monto en Mercado Pago. No desbloquea contenido; apoya el desarrollo. Gracias por bancar este homenaje.',
 };
 
 /** Música del menú — grabación MP3 opcional o banda sintetizada. */

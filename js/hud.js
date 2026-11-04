@@ -1,11 +1,15 @@
-import { ABONO_CONFIG, AMMO_SHOP_CONFIG, SITE_CONFIG } from './config.js';
-import { getPaymentSetupStatus, logPaymentSetupWarnings, openPaymentUrl } from './payments.js';
+import {
+  ABONO_CONFIG, AMMO_SHOP_CONFIG, AIRCRAFT_SHOP_CONFIG, DONATION_CONFIG, SITE_CONFIG,
+} from './config.js';
+import {
+  getPaymentSetupStatus, logPaymentSetupWarnings, openPaymentUrl, openDonationUrl,
+} from './payments.js';
 import { shareGame } from './share.js';
 import {
   drawIslandsMap, loadLiberatedRegions, saveLiberatedRegion,
 } from './islands-map.js';
 import {
-  loadCampaignStats, resetCampaignStats, renderStatsGrid,
+  loadCampaignStats, renderStatsGrid,
 } from './campaign-stats.js';
 import {
   hasMissionSave, getMissionSaveSummary, formatSaveTime,
@@ -25,6 +29,16 @@ import {
   loadDifficultyId,
   saveDifficultyId,
 } from './difficulty.js';
+import {
+  FRONTS, FRONT_IDS, getFront, loadSelectedFrontId, saveSelectedFrontId,
+  loadConqueredFronts, saveConqueredFront, getRemainingFronts,
+  allFrontsConquered, getFrontStatusLabel,
+} from './fronts.js';
+import { AIR_LEVELS } from './air-levels.js';
+import {
+  AIRCRAFT, getAircraft, loadSelectedAircraftId, saveSelectedAircraftId,
+  drawAircraftPreview, isAircraftUnlocked, unlockAircraft,
+} from './aircraft.js';
 
 export class HUD {
   constructor() {
@@ -144,8 +158,12 @@ export class MenuManager {
     this._creditsReturnTo = 'menu';
     this._lastVictoryLevel = null;
     this.selectedDifficulty = loadDifficultyId();
+    this.selectedFrontId = loadSelectedFrontId();
+    this.conqueredFronts = loadConqueredFronts();
+    this._pendingFrontId = this.selectedFrontId;
 
     this.menuScreen = document.getElementById('menu-screen');
+    this.frontSelectScreen = document.getElementById('front-select-screen');
     this.victoryScreen = document.getElementById('victory-screen');
     this.campaignVictoryScreen = document.getElementById('campaign-victory-screen');
     this.creditsScreen = document.getElementById('credits-screen');
@@ -154,17 +172,44 @@ export class MenuManager {
     this.defeatScreen = document.getElementById('defeat-screen');
     this.abonoScreen = document.getElementById('abono-screen');
     this.ammoShopScreen = document.getElementById('ammo-shop-screen');
+    this.aircraftShopScreen = document.getElementById('aircraft-shop-screen');
+    this.pendingAircraftId = null;
     this.levelSelect = document.getElementById('level-select');
     this.difficultyOptions = document.getElementById('difficulty-options');
+    this.frontSelectOptions = document.getElementById('front-select-options');
+    this.frontSwitcherOptions = document.getElementById('front-switcher-options');
+    this.frontComingSoon = document.getElementById('front-coming-soon');
     this.menuMapCanvas = document.getElementById('menu-map');
     this.victoryMapCanvas = document.getElementById('victory-map');
     this.campaignMapCanvas = document.getElementById('campaign-map');
     this.btnPauseMute = document.getElementById('btn-pause-mute');
     this.btnContinueMission = document.getElementById('btn-continue-mission');
+    this.btnStart = document.getElementById('btn-start');
 
     document.getElementById('btn-start').addEventListener('click', () => {
+      if (!this.isCurrentFrontPlayable()) {
+        this.showFrontSelect();
+        return;
+      }
       this.hideAll();
-      this.onStart(this.selectedLevel);
+      this.onStart(this.selectedLevel, this.selectedFrontId);
+    });
+
+    document.getElementById('btn-front-continue')?.addEventListener('click', () => {
+      this.applyFrontSelection(this._pendingFrontId);
+      this.showMenu();
+    });
+
+    document.getElementById('btn-front-pick-again')?.addEventListener('click', () => {
+      this.showFrontSelect();
+    });
+
+    document.getElementById('btn-campaign-next-front')?.addEventListener('click', () => {
+      this.showFrontSelect();
+    });
+
+    document.querySelectorAll('.btn-donate').forEach((btn) => {
+      btn.addEventListener('click', () => openDonationUrl(DONATION_CONFIG));
     });
 
     this.btnContinueMission?.addEventListener('click', () => {
@@ -190,7 +235,7 @@ export class MenuManager {
       this.updateMuteButton(on);
     });
     document.getElementById('btn-campaign-menu').addEventListener('click', () => {
-      resetCampaignStats();
+      // No reiniciamos frentes conquistados: el progreso multi-frente se conserva.
       this.campaignStats = loadCampaignStats();
       this.showMenu();
     });
@@ -226,8 +271,9 @@ export class MenuManager {
     });
 
     document.getElementById('btn-share-campaign')?.addEventListener('click', () => {
+      const front = this.getCurrentFront();
       shareGame({
-        text: `¡Completé la campaña de Malvinas! Las 6 regiones reivindicadas. ${SITE_CONFIG.shareText}`,
+        text: `¡Conquisté ${front.conquerLabel} en Malvinas! La reivindicación continúa por tierra, aire y agua. ${SITE_CONFIG.shareText}`,
       });
     });
 
@@ -242,15 +288,16 @@ export class MenuManager {
 
     document.getElementById('btn-next').addEventListener('click', () => {
       this.hideAll();
-      const next = Math.min(this.selectedLevel + 1, this.levels.length - 1);
+      const catalog = this.getActiveLevels();
+      const next = Math.min(this.selectedLevel + 1, catalog.length - 1);
       this.selectedLevel = next;
-      this.onStart(next);
+      this.onStart(next, this.selectedFrontId);
     });
 
     document.getElementById('btn-menu').addEventListener('click', () => this.showMenu());
     document.getElementById('btn-retry').addEventListener('click', () => {
       this.hideAll();
-      this.onStart(this.selectedLevel);
+      this.onStart(this.selectedLevel, this.selectedFrontId);
     });
     document.getElementById('btn-menu-defeat').addEventListener('click', () => this.showMenu());
     document.getElementById('btn-abono').addEventListener('click', () => this.showAbono());
@@ -303,14 +350,249 @@ export class MenuManager {
       this.onAmmoShopClose?.();
     });
 
+    document.getElementById('aircraft-shop-amount').textContent =
+      `$${AIRCRAFT_SHOP_CONFIG.amount} ${AIRCRAFT_SHOP_CONFIG.currency}`;
+    document.getElementById('aircraft-shop-desc').textContent = AIRCRAFT_SHOP_CONFIG.description;
+
+    document.getElementById('btn-aircraft-pay')?.addEventListener('click', () => {
+      if (!openPaymentUrl(AIRCRAFT_SHOP_CONFIG.paymentUrl, AIRCRAFT_SHOP_CONFIG.label)) return;
+      document.getElementById('aircraft-confirm-box').style.display = 'block';
+    });
+    document.getElementById('btn-aircraft-confirm')?.addEventListener('click', () => {
+      const checked = document.getElementById('aircraft-paid-check')?.checked;
+      if (!checked) {
+        alert('Marcá la casilla confirmando que realizaste el pago.');
+        return;
+      }
+      const id = this.pendingAircraftId;
+      if (id) {
+        unlockAircraft(id);
+        this.selectedAircraftId = id;
+        saveSelectedAircraftId(id);
+      }
+      document.getElementById('aircraft-paid-check').checked = false;
+      document.getElementById('aircraft-confirm-box').style.display = 'none';
+      this.hideAircraftShop();
+      this.renderHangarSelect();
+    });
+    document.getElementById('btn-aircraft-close')?.addEventListener('click', () => {
+      this.hideAircraftShop();
+    });
+
     this.renderLevelSelect();
     this.renderDifficultySelect();
+    this.renderFrontSwitcher();
+    this.updateFrontMenuVisibility();
     this.updateContinueMissionButton();
     this.updatePaymentSetupNotice();
     this.startMapAnimation();
 
-    const payStatus = getPaymentSetupStatus(ABONO_CONFIG, AMMO_SHOP_CONFIG);
+    const payStatus = getPaymentSetupStatus(ABONO_CONFIG, AMMO_SHOP_CONFIG, DONATION_CONFIG);
     logPaymentSetupWarnings(payStatus);
+  }
+
+  showAircraftShop(aircraftId) {
+    const craft = getAircraft(aircraftId);
+    this.pendingAircraftId = craft.id;
+    document.getElementById('aircraft-shop-name').textContent = craft.name;
+    document.getElementById('aircraft-shop-role').textContent = `${craft.role} — ${craft.description}`;
+    document.getElementById('aircraft-confirm-box').style.display = 'none';
+    const check = document.getElementById('aircraft-paid-check');
+    if (check) check.checked = false;
+    this.aircraftShopScreen?.classList.add('active');
+  }
+
+  hideAircraftShop() {
+    this.aircraftShopScreen?.classList.remove('active');
+    this.pendingAircraftId = null;
+  }
+
+  getCurrentFront() {
+    return getFront(this.selectedFrontId);
+  }
+
+  isCurrentFrontPlayable() {
+    return this.getCurrentFront().status === 'playable';
+  }
+
+  getActiveLevels() {
+    return this.selectedFrontId === 'aire' ? AIR_LEVELS : this.levels;
+  }
+
+  progressKey() {
+    return this.selectedFrontId === 'aire' ? 'malvinas-air-progress' : 'malvinas-progress';
+  }
+
+  liberatedKey() {
+    return this.selectedFrontId === 'aire' ? 'malvinas-air-liberated' : 'malvinas-liberated';
+  }
+
+  applyFrontSelection(frontId) {
+    const id = FRONT_IDS.includes(frontId) ? frontId : 'tierra';
+    this.selectedFrontId = id;
+    this._pendingFrontId = id;
+    saveSelectedFrontId(id);
+    this.unlockedLevels = this.loadProgress();
+    this.liberatedRegions = this.loadLiberatedForFront();
+    this.selectedLevel = this.unlockedLevels.includes(this.selectedLevel)
+      ? this.selectedLevel
+      : (this.unlockedLevels[this.unlockedLevels.length - 1] ?? 0);
+    this.selectedAircraftId = loadSelectedAircraftId();
+    this.renderFrontSwitcher();
+    this.renderHangarSelect();
+    this.renderLevelSelect();
+    this.updateFrontMenuVisibility();
+  }
+
+  showFrontSelect() {
+    this.hideAll();
+    this.conqueredFronts = loadConqueredFronts();
+    this._pendingFrontId = this.selectedFrontId;
+    this.renderFrontSelectOptions();
+    this.frontSelectScreen?.classList.add('active');
+  }
+
+  renderFrontSelectOptions() {
+    if (!this.frontSelectOptions) return;
+    this.frontSelectOptions.innerHTML = '';
+    const conquered = this.conqueredFronts;
+    for (const id of FRONT_IDS) {
+      const front = FRONTS[id];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `front-card${id === this._pendingFrontId ? ' selected' : ''}${conquered.includes(id) ? ' conquered' : ''}`;
+      btn.innerHTML = `
+        <span class="front-card-icon">${front.iconHtml}</span>
+        <span class="front-card-name">${front.name}</span>
+        <span class="front-card-desc">${front.description}</span>
+        <span class="front-card-status">${getFrontStatusLabel(front, conquered)}</span>
+      `;
+      btn.addEventListener('click', () => {
+        this._pendingFrontId = id;
+        this.renderFrontSelectOptions();
+        this.updateFrontSelectHint();
+      });
+      this.frontSelectOptions.appendChild(btn);
+    }
+    this.updateFrontSelectHint();
+  }
+
+  updateFrontSelectHint() {
+    const hint = document.getElementById('front-select-hint');
+    if (!hint) return;
+    const front = getFront(this._pendingFrontId);
+    if (this.conqueredFronts.includes(front.id)) {
+      hint.textContent = `Ya conquistaste ${front.conquerLabel}. Podés volver a jugar o elegir otro frente.`;
+    } else if (front.status === 'coming_soon') {
+      hint.textContent = `${front.title} está en preparación. Mientras tanto podés donar para apoyar el proyecto o jugar Tierra.`;
+    } else {
+      hint.textContent = `${front.title}: elegí Continuar para ir al menú de misiones.`;
+    }
+  }
+
+  renderFrontSwitcher() {
+    if (!this.frontSwitcherOptions) return;
+    this.frontSwitcherOptions.innerHTML = '';
+    const conquered = loadConqueredFronts();
+    this.conqueredFronts = conquered;
+    for (const id of FRONT_IDS) {
+      const front = FRONTS[id];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `front-switch-option${id === this.selectedFrontId ? ' selected' : ''}${conquered.includes(id) ? ' conquered' : ''}`;
+      btn.innerHTML = `
+        <span class="front-switch-icon">${front.iconHtml}</span>
+        <span class="front-switch-name">${front.shortLabel}</span>
+        <span class="front-switch-status">${getFrontStatusLabel(front, conquered)}</span>
+      `;
+      btn.addEventListener('click', () => {
+        this.applyFrontSelection(id);
+        this.updateFrontMenuVisibility();
+      });
+      this.frontSwitcherOptions.appendChild(btn);
+    }
+  }
+
+  updateFrontMenuVisibility() {
+    const playable = this.isCurrentFrontPlayable();
+    const front = this.getCurrentFront();
+    const comingSoonText = document.getElementById('front-coming-soon-text');
+
+    if (this.frontComingSoon) {
+      this.frontComingSoon.hidden = playable;
+      if (comingSoonText) {
+        comingSoonText.textContent = playable
+          ? ''
+          : `${front.title} todavía no está disponible para jugar. Estamos preparando el combate ${front.name.toLowerCase()}. Mientras tanto, podés conquistar Tierra o apoyar el proyecto con una donación.`;
+      }
+    }
+
+    if (this.levelSelect) this.levelSelect.hidden = !playable;
+    if (this.btnContinueMission) this.btnContinueMission.hidden = !playable;
+    if (this.btnStart) {
+      this.btnStart.hidden = false;
+      this.btnStart.textContent = playable ? 'Comenzar misión' : 'Cambiar de frente';
+    }
+
+    const difficulty = document.getElementById('difficulty-select');
+    if (difficulty) difficulty.hidden = !playable;
+
+    const hangar = document.getElementById('hangar-select');
+    if (hangar) {
+      hangar.hidden = !(playable && this.selectedFrontId === 'aire');
+      if (!hangar.hidden) this.renderHangarSelect();
+    }
+  }
+
+  renderHangarSelect() {
+    const options = document.getElementById('hangar-options');
+    const detail = document.getElementById('hangar-detail');
+    if (!options) return;
+    if (!this.selectedAircraftId) this.selectedAircraftId = loadSelectedAircraftId();
+    if (!isAircraftUnlocked(this.selectedAircraftId)) {
+      this.selectedAircraftId = 'skyhawk';
+      saveSelectedAircraftId('skyhawk');
+    }
+    options.innerHTML = '';
+    for (const craft of AIRCRAFT) {
+      const unlocked = isAircraftUnlocked(craft.id);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `hangar-option${craft.id === this.selectedAircraftId ? ' selected' : ''}${unlocked ? '' : ' locked'}`;
+      const canvas = document.createElement('canvas');
+      canvas.width = 72;
+      canvas.height = 72;
+      canvas.className = 'hangar-preview';
+      drawAircraftPreview(canvas.getContext('2d'), craft.id, 72);
+      const meta = document.createElement('span');
+      meta.className = 'hangar-meta';
+      const priceLabel = craft.free
+        ? 'Gratis'
+        : unlocked
+          ? 'Desbloqueado'
+          : `$${AIRCRAFT_SHOP_CONFIG.amount}`;
+      meta.innerHTML = `
+        <span class="hangar-name">${unlocked ? '' : '🔒 '}${craft.shortName}</span>
+        <span class="hangar-role">${craft.role}</span>
+        <span class="hangar-price">${priceLabel}</span>
+      `;
+      btn.appendChild(canvas);
+      btn.appendChild(meta);
+      btn.addEventListener('click', () => {
+        if (!unlocked) {
+          this.showAircraftShop(craft.id);
+          return;
+        }
+        this.selectedAircraftId = craft.id;
+        saveSelectedAircraftId(craft.id);
+        this.renderHangarSelect();
+      });
+      options.appendChild(btn);
+    }
+    if (detail) {
+      const selected = getAircraft(this.selectedAircraftId);
+      detail.textContent = `${selected.name}: ${selected.description}`;
+    }
   }
 
   updatePaymentSetupNotice() {
@@ -353,10 +635,20 @@ export class MenuManager {
 
   loadProgress() {
     try {
-      const saved = localStorage.getItem('malvinas-progress');
+      const saved = localStorage.getItem(this.progressKey());
       return saved ? JSON.parse(saved) : [0];
     } catch {
       return [0];
+    }
+  }
+
+  loadLiberatedForFront() {
+    if (this.selectedFrontId !== 'aire') return loadLiberatedRegions();
+    try {
+      const saved = localStorage.getItem(this.liberatedKey());
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
     }
   }
 
@@ -365,11 +657,19 @@ export class MenuManager {
   }
 
   saveProgress(levelId) {
-    if (!this.unlockedLevels.includes(levelId + 1) && levelId + 1 < this.levels.length) {
+    const catalog = this.getActiveLevels();
+    if (!this.unlockedLevels.includes(levelId + 1) && levelId + 1 < catalog.length) {
       this.unlockedLevels.push(levelId + 1);
     }
-    localStorage.setItem('malvinas-progress', JSON.stringify(this.unlockedLevels));
-    this.liberatedRegions = saveLiberatedRegion(levelId);
+    localStorage.setItem(this.progressKey(), JSON.stringify(this.unlockedLevels));
+    if (this.selectedFrontId === 'aire') {
+      const list = this.loadLiberatedForFront();
+      if (!list.includes(levelId)) list.push(levelId);
+      localStorage.setItem(this.liberatedKey(), JSON.stringify(list));
+      this.liberatedRegions = list;
+    } else {
+      this.liberatedRegions = saveLiberatedRegion(levelId);
+    }
     this.renderLevelSelect();
   }
 
@@ -403,8 +703,10 @@ export class MenuManager {
   }
 
   renderLevelSelect() {
+    if (!this.levelSelect) return;
     this.levelSelect.innerHTML = '';
-    for (const level of this.levels) {
+    const catalog = this.getActiveLevels();
+    for (const level of catalog) {
       const locked = !this.unlockedLevels.includes(level.id);
       const liberated = this.liberatedRegions.includes(level.id);
       const div = document.createElement('div');
@@ -417,11 +719,13 @@ export class MenuManager {
         div.addEventListener('click', () => {
           this.selectedLevel = level.id;
           this.renderLevelSelect();
-          drawIslandsMap(this.menuMapCanvas, {
-            liberatedLevels: this.liberatedRegions,
-            currentLevel: this.selectedLevel,
-            pulse: this.mapPulse,
-          });
+          if (this.selectedFrontId !== 'aire') {
+            drawIslandsMap(this.menuMapCanvas, {
+              liberatedLevels: this.liberatedRegions,
+              currentLevel: this.selectedLevel,
+              pulse: this.mapPulse,
+            });
+          }
         });
       }
       this.levelSelect.appendChild(div);
@@ -434,8 +738,14 @@ export class MenuManager {
     this.liberatedRegions = loadLiberatedRegions();
     this.campaignStats = loadCampaignStats();
     this.selectedDifficulty = loadDifficultyId();
+    this.selectedFrontId = loadSelectedFrontId();
+    this.conqueredFronts = loadConqueredFronts();
+    this.selectedAircraftId = loadSelectedAircraftId();
     this.renderLevelSelect();
     this.renderDifficultySelect();
+    this.renderFrontSwitcher();
+    this.renderHangarSelect();
+    this.updateFrontMenuVisibility();
     this.updateContinueMissionButton();
     this.updatePaymentSetupNotice();
     drawIslandsMap(this.menuMapCanvas, {
@@ -475,7 +785,8 @@ export class MenuManager {
     this.liberatedRegions = this.saveProgress(level.id);
     this.campaignStats = loadCampaignStats();
 
-    const isFinal = level.id >= this.levels.length - 1;
+    const catalog = this.getActiveLevels();
+    const isFinal = level.id >= catalog.length - 1;
     if (isFinal) {
       this.showCampaignVictory(stats);
       return;
@@ -512,13 +823,62 @@ export class MenuManager {
   }
 
   showCampaignVictory(stats = {}) {
-    this._lastVictoryLevel = this.levels[this.levels.length - 1];
-    const allLevels = this.levels.map((l) => l.id);
+    const catalog = this.getActiveLevels();
+    this._lastVictoryLevel = catalog[catalog.length - 1];
+    const allLevels = catalog.map((l) => l.id);
     const campaign = loadCampaignStats();
+    const front = this.getCurrentFront();
+    this.conqueredFronts = saveConqueredFront(front.id);
+
     drawIslandsMap(this.campaignMapCanvas, {
       liberatedLevels: allLevels,
       pulse: this.mapPulse,
     });
+
+    const remaining = getRemainingFronts(this.conqueredFronts);
+    const allDone = allFrontsConquered(this.conqueredFronts);
+    const titleEl = document.getElementById('campaign-title');
+    const subtitleEl = document.getElementById('campaign-subtitle');
+    const messageEl = document.getElementById('campaign-message');
+    const conquerMsg = document.getElementById('front-conquer-message');
+    const conquerNext = document.getElementById('front-conquer-next');
+    const nextFrontBtn = document.getElementById('btn-campaign-next-front');
+
+    if (titleEl) {
+      titleEl.textContent = allDone
+        ? '¡Malvinas reivindicadas en todos los frentes!'
+        : `¡Conquistaste ${front.conquerLabel}!`;
+    }
+    if (subtitleEl) {
+      subtitleEl.textContent = allDone
+        ? 'Tierra, aire y agua — la soberanía continúa'
+        : 'En memoria de los caídos — la reivindicación sigue';
+    }
+    if (conquerMsg) {
+      conquerMsg.textContent = allDone
+        ? 'Completaste Tierra, Aire y Agua. Por los que no volvieron: las islas Malvinas son argentinas.'
+        : `Ya conquistaste ${front.conquerLabel}. Ahora debés seguir por los demás ámbitos: ${remaining.map((f) => f.name).join(' o ')}.`;
+    }
+    if (conquerNext) {
+      conquerNext.innerHTML = remaining.map((f) => `
+        <button type="button" class="front-next-chip" data-front="${f.id}">
+          <span class="front-next-chip-icon">${f.iconHtml}</span>
+          ${f.name}${f.status === 'coming_soon' ? ' (próximamente)' : ''}
+        </button>
+      `).join('');
+      conquerNext.querySelectorAll('[data-front]').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          this.applyFrontSelection(chip.getAttribute('data-front'));
+          this.showMenu();
+        });
+      });
+    }
+    if (nextFrontBtn) nextFrontBtn.hidden = allDone;
+    if (messageEl) {
+      messageEl.textContent = allDone
+        ? 'Las seis regiones terrestres y el resto de los frentes quedaron reivindicados. Por los que no volvieron, y por las generaciones que vendrán.'
+        : `Las seis regiones de la campaña de ${front.name.toLowerCase()} fueron recuperadas. Elegí el próximo frente para continuar.`;
+    }
 
     const statsEl = document.getElementById('campaign-stats');
     statsEl.innerHTML = `
@@ -550,8 +910,8 @@ export class MenuManager {
         <span class="stat-label">MISIONES</span>
       </div>
       <div class="stat-item">
-        <span class="stat-value">${campaign.regionsLiberated}/6</span>
-        <span class="stat-label">REGIONES</span>
+        <span class="stat-value">${this.conqueredFronts.length}/3</span>
+        <span class="stat-label">FRENTES</span>
       </div>
     `;
     this.campaignVictoryScreen.classList.add('active');
@@ -625,6 +985,7 @@ export class MenuManager {
 
   hideAll() {
     this.menuScreen.classList.remove('active');
+    this.frontSelectScreen?.classList.remove('active');
     this.victoryScreen.classList.remove('active');
     this.campaignVictoryScreen.classList.remove('active');
     this.creditsScreen?.classList.remove('active');
@@ -633,6 +994,7 @@ export class MenuManager {
     this.defeatScreen.classList.remove('active');
     this.abonoScreen.classList.remove('active');
     this.ammoShopScreen.classList.remove('active');
+    this.aircraftShopScreen?.classList.remove('active');
     document.getElementById('audio-unlock-screen')?.classList.remove('active');
   }
 }

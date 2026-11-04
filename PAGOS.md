@@ -28,6 +28,15 @@ El juego usa **links de pago** de Mercado Pago. No hay servidor: el jugador paga
 3. Precio: **$200** (debe coincidir con `AMMO_SHOP_CONFIG.amount`)
 4. Copiá la URL
 
+### Opcional — Avión premium ($1500)
+
+1. Nuevo **Link de pago**: `Malvinas — Desbloquear avión`
+2. Precio: **$1500** (coincide con `AIRCRAFT_SHOP_CONFIG.amount`)
+3. Copiá la URL → `MERCADO_PAGO_LINKS.aircraft`
+4. Si no lo cargás, el hangar reutiliza el link de munición
+
+Aviones gratis: **Skyhawk** y **Dagger**. De pago: Mirage III, Pucará, Super Étendard.
+
 ---
 
 ## Paso 4 — Pegar links en el juego
@@ -39,11 +48,23 @@ El juego usa **links de pago** de Mercado Pago. No hay servidor: el jugador paga
 export const MERCADO_PAGO_LINKS = {
   abono: 'https://mpago.la/TU_LINK_ABONO',
   ammo: 'https://mpago.la/TU_LINK_MUNICION',
+  aircraft: 'https://mpago.la/TU_LINK_AVION',
+  donation: 'https://mpago.la/TU_LINK_DONACION',
 };
 ```
 
 3. (Opcional) Completá `PAYMENT_SELLER` con tu nombre/email
 4. Guardá el archivo
+
+### Donación (opcional) — monto libre
+
+Sí: el usuario puede donar **lo que quiera**.
+
+1. En Mercado Pago creá un **Link de pago** / **Cobrar** con título `Malvinas — Donación al proyecto`
+2. Elegí **monto a elección del pagador** (o “el cliente define el monto”). No pongas un precio fijo.
+3. Pegá la URL en `MERCADO_PAGO_LINKS.donation`
+
+El botón **Donar al proyecto** abre ese link; MP le pide al usuario cuánto quiere aportar.
 
 ---
 
