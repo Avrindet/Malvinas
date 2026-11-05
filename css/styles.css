@@ -1634,8 +1634,18 @@ body.mortar-mode .touch-btn-mortar {
   }
 }
 
-/* Menú principal: tela de fondo atenuada + paneles oscuros legibles. */
+/* Menú principal: cartel fijo al tamaño de la pantalla (no se estira con el scroll). */
 #menu-screen {
+  background-color: #0a0e14;
+  background-image: none;
+}
+
+#menu-screen::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
   background-color: #0a0e14;
   background-image:
     linear-gradient(rgba(5, 8, 12, 0.78), rgba(5, 8, 12, 0.88)),
@@ -1643,10 +1653,6 @@ body.mortar-mode .touch-btn-mortar {
   background-position: center, center;
   background-size: cover, cover;
   background-repeat: no-repeat, no-repeat;
-}
-
-#menu-screen::before {
-  display: none;
 }
 
 #menu-screen > .menu-layout {
@@ -1833,6 +1839,11 @@ body.mortar-mode .touch-btn-mortar {
 }
 
 @media (max-width: 700px) {
+  #menu-screen::before {
+    background-size: cover, contain;
+    background-position: center, center;
+  }
+
   #menu-screen {
     overflow-y: auto;
     overflow-x: hidden;
@@ -2179,7 +2190,8 @@ body.mortar-mode .touch-btn-mortar {
 
 @media (max-width: 700px) {
   #audio-unlock-screen {
-    background-size: cover, cover;
+    background-size: cover, contain;
+    background-position: center, center;
   }
 
   #audio-unlock-screen .audio-unlock-panel {
