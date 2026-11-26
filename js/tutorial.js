@@ -78,27 +78,27 @@ const STEPS_AGUA = [
   {
     id: 'cast_off',
     title: 'Tutorial agua — Marinero 1/5',
-    text: 'Estás en el primer buque argentino. Usá WASD para navegar y el mouse para apuntar.',
+    text: 'Estás en el ARA Guerrico. WASD mueve el buque; el mouse (o stick derecho) gira la torreta.',
   },
   {
     id: 'throttle',
     title: 'Tutorial agua — 2/5',
-    text: 'Acercate a la zona de patrulla marcada. Evitá chocar con islas y bajos.',
+    text: 'Navegá hacia el norte de patrulla. Evitá chocar con islas y bajos.',
   },
   {
     id: 'guns',
     title: 'Tutorial agua — 3/5',
-    text: 'Dispará cañones navales con clic izquierdo contra lanchas o buques enemigos.',
+    text: 'Dispará cañones con clic (o mantené el stick de apuntar) contra lanchas o buques.',
   },
   {
     id: 'torpedo',
     title: 'Tutorial agua — 4/5',
-    text: 'Con [G] o clic derecho lanzás torpedos / carga pesada contra objetivos grandes.',
+    text: 'Con [G] lanzás torpedos contra objetivos grandes. Cuidá la recarga.',
   },
   {
     id: 'objective',
     title: 'Tutorial agua — 5/5',
-    text: 'Controlá el sector, hundí las amenazas y completá el objetivo de la misión.',
+    text: 'Hundí oleadas y al jefe, después volvé a puerto. Navegás también en memoria del ARA General Belgrano.',
   },
 ];
 

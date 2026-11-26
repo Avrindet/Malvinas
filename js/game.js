@@ -51,6 +51,12 @@ import {
   drawFriendlyCarrier, countAliveAirCombat, countAliveGroundPosts,
   isNearHomeCarrier, CARRIER_RETURN_RADIUS,
 } from './air-combat.js';
+import {
+  WATER_LEVELS, WaterCaptain, WaterTorpedo, createWaterMap, spawnWaterWaveEnemies,
+  spawnWaterBoss, spawnWaterOpeningPatrol, getWaterMissionObjectives,
+  WATER_CAMERA_ZOOM, getHomePortPose, getPortLaunchPoint,
+  drawFriendlyPort, countAliveWaterCombat, isNearHomePort, PORT_RETURN_RADIUS,
+} from './water-combat.js';
 import { drawBullet } from './sprites.js';
 
 export class Game {
@@ -248,7 +254,7 @@ export class Game {
   endBriefing() {
     this.briefingTimer = 0;
     if (!this.wavesReady) {
-      this.waveTimer = this.combatMode === 'aire' ? 0.6 : 3.5;
+      this.waveTimer = (this.combatMode === 'aire' || this.combatMode === 'agua') ? 0.6 : 3.5;
       this.wavesReady = true;
       if (this.combatMode === 'aire' && this.player) {
         this.bannerText = `${this.level.name} — ${this.player.aircraftName || 'Aire'}`;
@@ -258,8 +264,25 @@ export class Game {
         if (aa > 0) {
           this.showAlert(`⚠ ${aa} puestos AA en tierra — destruilos`, 'fog', 4);
         }
+      } else if (this.combatMode === 'agua' && this.player) {
+        this.bannerText = `${this.level.name} — ${this.player.shipName || 'Naval'}`;
+        this.bannerTimer = 2.2;
+        this.showAlert('WASD navegar · Mouse apuntar · G torpedos', 'attack', 3.5);
+        if (!this.waterPatrolSpawned) {
+          this.waterPatrolSpawned = true;
+          const n = this.level.openingPatrol ?? 1;
+          this.enemies.push(...spawnWaterOpeningPatrol(this.map, this.player, n));
+          if (n > 0) this.showAlert('Contacto — lanchas enemigas en zona', 'attack', 2.5);
+        }
       }
     }
+  }
+
+  setCombatUiMode(mode) {
+    document.body.classList.remove('combat-tierra', 'combat-aire', 'combat-agua');
+    document.body.classList.add(`combat-${mode}`);
+    this.restoreLandControlsBox();
+    this.touch?.setCombatMode?.(mode);
   }
 
   dismissBriefingInput() {
@@ -268,9 +291,14 @@ export class Game {
   }
 
   startLevel(levelId, restore = null, frontId = 'tierra') {
-    this.combatMode = frontId === 'aire' ? 'aire' : 'tierra';
+    this.combatMode = frontId === 'aire' ? 'aire' : frontId === 'agua' ? 'agua' : 'tierra';
+    this.setCombatUiMode(this.combatMode);
     if (this.combatMode === 'aire') {
       this.startAirLevel(levelId, restore);
+      return;
+    }
+    if (this.combatMode === 'agua') {
+      this.startWaterLevel(levelId, restore);
       return;
     }
 
@@ -469,8 +497,94 @@ export class Game {
     this.bannerTimer = 0;
   }
 
+  startWaterLevel(levelId, restore = null) {
+    const difficultyId = restore?.difficultyId ?? loadDifficultyId();
+    setActiveDifficulty(difficultyId);
+    this.difficultyId = difficultyId;
+    this.modifiers = getActiveModifiers();
+    this.waterZoom = WATER_CAMERA_ZOOM;
+
+    this.level = WATER_LEVELS[levelId] || WATER_LEVELS[0];
+    this.map = createWaterMap(this.level);
+    this.homePort = getHomePortPose(this.level);
+    const launch = getPortLaunchPoint(this.level);
+    this.player = new WaterCaptain(launch.x, launch.y, launch.angle);
+    if (!restore) applyPlayerDifficulty(this.player, this.modifiers);
+
+    this.allies = [];
+    this.enemies = [];
+    this.waterPatrolSpawned = false;
+    this._returnPortHint = false;
+    this.waterReadyToDock = false;
+    this.bullets = [];
+    this.grenades = [];
+    this.torpedoes = [];
+    this.bombs = [];
+    this.explosions = [];
+    this.mines = [];
+    this.powerups = [];
+    this.weather = new WeatherSystem(this.level.weather || 'clear');
+    this.fogAlertShown = false;
+    this.gustAlertShown = false;
+    this.kills = 0;
+    this.playerKills = 0;
+    this.allyKills = 0;
+    this.alliesRescued = 0;
+    this.missionStats = createEmptyMissionStats();
+    this.spawnTimer = 1.5;
+    this.allWavesDone = false;
+    this.bossSpawned = false;
+    this.bossDefeated = false;
+    this.bossActive = false;
+    this.gKeyHeld = false;
+    this.mKeyHeld = false;
+    this.mortarMode = false;
+    this.mortar = null;
+    this.mortarShells = [];
+    this.alerts = [];
+    this.effects = new EffectsManager();
+    this.briefingTimer = this.briefingDuration;
+    this.wavesReady = false;
+    this.ammoShopDismissed = false;
+    this.tutorial = new TutorialManager(levelId, !!restore, 'agua');
+    this._waterMoved = false;
+    this._waterPatrolZone = false;
+    this.lastWaveNotified = 0;
+    this.autoSaveTimer = 30;
+    this.wave = 0;
+    this.waveActive = false;
+    this.waveTimer = 1.0;
+    this.enemiesToSpawn = 0;
+    this.level.objectives = getWaterMissionObjectives(this.level);
+
+    this.mapCache = buildMapCache(this.map);
+    this.spawnPoints = [];
+    this.minimapCache = buildMinimapCache(this.map, this.minimapCanvas.width, this.minimapCanvas.height);
+    this.syncWaterCamera();
+    this.atmosphere = getLevelAtmosphere({ weather: this.level.weather || 'clear', id: levelId });
+    this.state = 'playing';
+    this.startCombatMusic();
+    this.bannerText = `${this.level.name} — ${this.player.shipName}`;
+    this.bannerTimer = 0;
+  }
+
   syncAirCamera() {
     const zoom = this.airZoom || AIR_CAMERA_ZOOM;
+    const shake = this.effects?.getCameraOffset?.() || { x: 0, y: 0 };
+    const viewW = this.canvas.width / zoom;
+    const viewH = this.canvas.height / zoom;
+    const mapW = this.map[0].length * TILE_SIZE;
+    const mapH = this.map.length * TILE_SIZE;
+    let camX = this.player.x - viewW / 2 + shake.x;
+    let camY = this.player.y - viewH / 2 + shake.y;
+    camX = Math.max(0, Math.min(camX, Math.max(0, mapW - viewW)));
+    camY = Math.max(0, Math.min(camY, Math.max(0, mapH - viewH)));
+    this.camera.x = camX;
+    this.camera.y = camY;
+  }
+
+  syncWaterCamera() {
+    const zoom = this.waterZoom || WATER_CAMERA_ZOOM;
     const shake = this.effects?.getCameraOffset?.() || { x: 0, y: 0 };
     const viewW = this.canvas.width / zoom;
     const viewH = this.canvas.height / zoom;
@@ -492,14 +606,15 @@ export class Game {
     this.updateAlerts(dt);
     this.effects.update(dt);
     this.frameTime += dt * 1000;
-    this.touch?.update(this.player, this.camera);
+    const airZoom = this.airZoom || AIR_CAMERA_ZOOM;
+    this.touch?.update(this.player, this.camera, airZoom);
 
     const prevHealth = this.player.health;
     const wasAirborne = this.player.airborne;
     const prevX = this.player.x;
     const prevY = this.player.y;
     this.player.weatherSpread = this.weather.getSpreadBonus();
-    this.player.update(dt, this.input, this.map, this.camera, this.canvas, this.airZoom || AIR_CAMERA_ZOOM);
+    this.player.update(dt, this.input, this.map, this.camera, this.canvas, airZoom);
 
     if (this.player.airborne) {
       const planeDrift = this.weather.getAirPlaneDrift(dt);
@@ -908,6 +1023,393 @@ export class Game {
     this.missionTracker.update(this);
   }
 
+  updateWaterCombat(dt) {
+    if (this.bannerTimer > 0) this.bannerTimer -= dt;
+    this.weather.update(dt);
+    this.audio.updateCombatWind?.(this.weather);
+    this.audio.updateCombatAmbience?.(true);
+    this.checkAirWeatherAlerts();
+    this.updateAlerts(dt);
+    this.effects.update(dt);
+    this.frameTime += dt * 1000;
+    const waterZoom = this.waterZoom || WATER_CAMERA_ZOOM;
+    this.touch?.update(this.player, this.camera, waterZoom);
+
+    const prevHealth = this.player.health;
+    const prevX = this.player.x;
+    const prevY = this.player.y;
+    this.player.weatherSpread = this.weather.getSpreadBonus();
+    this.player.update(dt, this.input, this.map, this.camera, waterZoom);
+
+    if (this.player.castOff && !this._waterMoved) {
+      if (Math.hypot(this.player.x - prevX, this.player.y - prevY) > 10) {
+        this._waterMoved = true;
+        this.tutorial?.notify('cast_off');
+        this.tutorial?.notify('move');
+      }
+    }
+    if (!this._waterPatrolZone && this.player.castOff) {
+      const mapH = this.map.length * TILE_SIZE;
+      if (this.player.y < mapH * 0.72) {
+        this._waterPatrolZone = true;
+        this.tutorial?.notify('arrive_zone');
+      }
+    }
+
+    if (this.player.reloading && !this.wasReloading) this.audio.playReload();
+    this.wasReloading = this.player.reloading;
+
+    this.checkAmmoShop();
+
+    if (!this.player.alive) {
+      this.defeatSnapshot = this.getDefeatSnapshot();
+      this.state = 'defeat';
+      return;
+    }
+
+    if (this.tutorial?.getHint() && this.input.wasPressed('Space')) {
+      this.tutorial.skipStep();
+    }
+
+    const now = performance.now();
+    const pushShot = (data) => {
+      this.bullets.push({
+        ...data,
+        alive: true,
+        life: data.life ?? 1.4,
+        vx: Math.cos(data.angle) * data.speed,
+        vy: Math.sin(data.angle) * data.speed,
+      });
+    };
+    if (this.player.weaponIndex === 0) {
+      if (this.input.mouse.down && this.player.canFire(now)) {
+        pushShot(this.player.fire(now));
+        this.audio.playGunshot(0);
+        this.tutorial?.notify('fire');
+      }
+    } else if (this.input.mouse.justPressed && this.player.canFire(now)) {
+      pushShot(this.player.fire(now));
+      this.audio.playGunshot(3);
+      this.tutorial?.notify('fire');
+    }
+
+    if (this.input.isDown('KeyG') && !this.gKeyHeld && this.player.canLaunchTorpedo()) {
+      this.torpedoes.push(new WaterTorpedo(this.player.launchTorpedo()));
+      this.audio.playGrenadeThrow();
+      this.tutorial?.notify('torpedo');
+    }
+    this.gKeyHeld = this.input.isDown('KeyG');
+
+    if (this.wavesReady) this.updateWaterWaves(dt);
+
+    for (const enemy of this.enemies) enemy.update(dt, this.player, this.map, this.bullets);
+
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const b = this.bullets[i];
+      const wind = this.weather.getWindDrift?.() || { x: 0, y: 0 };
+      b.x += Math.cos(b.angle) * b.speed * dt + wind.x * dt * 0.2;
+      b.y += Math.sin(b.angle) * b.speed * dt + wind.y * dt * 0.2;
+      b.life = (b.life ?? 1.2) - dt;
+      if (b.life <= 0) b.alive = false;
+      if (!b.alive) {
+        this.bullets[i] = this.bullets[this.bullets.length - 1];
+        this.bullets.pop();
+      }
+    }
+
+    for (let i = (this.torpedoes || []).length - 1; i >= 0; i--) {
+      const exploded = this.torpedoes[i].update(dt);
+      if (exploded || !this.torpedoes[i].alive) {
+        const t = this.torpedoes[i];
+        this.doWaterExplosion(t.x, t.y, t.radius, t.damage, 'player');
+        this.torpedoes[i] = this.torpedoes[this.torpedoes.length - 1];
+        this.torpedoes.pop();
+      }
+    }
+
+    this.handleWaterCollisions();
+
+    if (this.player.health < prevHealth) {
+      this.audio.playHit();
+      this.effects.addDamageFlash(0.28 + (prevHealth - this.player.health) * 0.008);
+    }
+
+    for (let i = this.explosions.length - 1; i >= 0; i--) {
+      this.explosions[i].life -= dt;
+      if (this.explosions[i].life <= 0) {
+        this.explosions[i] = this.explosions[this.explosions.length - 1];
+        this.explosions.pop();
+      }
+    }
+
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      if (!this.enemies[i].alive) {
+        if (this.enemies[i].isBoss) {
+          this.bossDefeated = true;
+          this.bossActive = false;
+          this.allWavesDone = true;
+        }
+        this.enemies[i] = this.enemies[this.enemies.length - 1];
+        this.enemies.pop();
+      }
+    }
+
+    this.syncWaterCamera();
+    this.checkWaterVictory();
+    this.input.clearFrame();
+  }
+
+  updateWaterWaves(dt) {
+    if (this.bossDefeated) return;
+    if (!this.waveActive) {
+      this.waveTimer -= dt;
+      if (this.waveTimer > 0) return;
+      if (this.wave >= this.level.waves.length) {
+        if (!this.bossSpawned) {
+          this.enemies.push(spawnWaterBoss(this.level, this.map, this.player));
+          this.bossSpawned = true;
+          this.bossActive = true;
+          this.bannerText = `⚠ JEFE: ${this.level.boss.name}`;
+          this.bannerTimer = 3;
+          this.showAlert(`⚠ ${this.level.boss.name}`, 'boss', 4);
+        }
+        return;
+      }
+      this.wave++;
+      this.waveActive = true;
+      const mult = this.modifiers?.enemyCountMult ?? 1;
+      const spawned = spawnWaterWaveEnemies(this.level, this.wave - 1, this.map, this.player, mult);
+      this.enemies.push(...spawned);
+      this.showAlert(`Oleada naval ${this.wave}/${this.level.waves.length}`, 'attack', 3);
+      this.tutorial?.notify('wave_start');
+      return;
+    }
+    if (countAliveWaterCombat(this.enemies) === 0) {
+      this.waveActive = false;
+      this.waveTimer = 2.0;
+      if (this.wave >= this.level.waves.length) this.allWavesDone = true;
+    }
+  }
+
+  handleWaterCollisions() {
+    const zoom = this.waterZoom || WATER_CAMERA_ZOOM;
+    const playerHit = 20 / Math.max(zoom, 0.5);
+    for (const bullet of this.bullets) {
+      if (!bullet.alive) continue;
+      if (bullet.owner === 'player') {
+        for (const enemy of this.enemies) {
+          if (!enemy.alive) continue;
+          if (Math.hypot(bullet.x - enemy.x, bullet.y - enemy.y) < enemy.getHitRadius()) {
+            bullet.alive = false;
+            if (bullet.explosive) {
+              this.doWaterExplosion(bullet.x, bullet.y, bullet.radius || 32, bullet.damage, 'player');
+            } else {
+              const wasAlive = enemy.alive;
+              enemy.takeDamage(bullet.damage);
+              if (!enemy.alive && wasAlive) {
+                this.registerEnemyKill(enemy, 'player');
+                this.effects.addKillMarker(enemy.x, enemy.y, !!enemy.isBoss);
+                this.audio.playExplosion();
+                this.tutorial?.notify('fire');
+              }
+            }
+            break;
+          }
+        }
+      } else if (bullet.owner === 'enemy') {
+        if (Math.hypot(bullet.x - this.player.x, bullet.y - this.player.y) < playerHit) {
+          bullet.alive = false;
+          if (bullet.explosive) {
+            this.doWaterExplosion(bullet.x, bullet.y, bullet.radius || 26, bullet.damage, 'enemy');
+          } else {
+            this.player.takeDamage(bullet.damage);
+          }
+        }
+      }
+    }
+  }
+
+  doWaterExplosion(x, y, radius, damage, source = 'player') {
+    this.explosions.push({ x, y, radius, life: 0.35 });
+    this.audio.playExplosion();
+    this.effects.addExplosionShake(x, y, radius, this.player.x, this.player.y);
+    if (source === 'enemy') {
+      const pd = Math.hypot(x - this.player.x, y - this.player.y);
+      if (pd < radius) this.player.takeDamage(damage * (1 - pd / radius));
+      return;
+    }
+    for (const enemy of this.enemies) {
+      if (!enemy.alive) continue;
+      const dist = Math.hypot(x - enemy.x, y - enemy.y);
+      if (dist < radius + (enemy.radius || 0) * 0.3) {
+        const wasAlive = enemy.alive;
+        enemy.takeDamage(damage * (1 - dist / Math.max(radius, 1)));
+        if (!enemy.alive && wasAlive) {
+          this.registerEnemyKill(enemy, 'player');
+          this.effects.addKillMarker(enemy.x, enemy.y, !!enemy.isBoss);
+        }
+      }
+    }
+  }
+
+  checkWaterVictory() {
+    if (!this.bossDefeated) return;
+    this.waterReadyToDock = true;
+    if (!this._returnPortHint) {
+      this._returnPortHint = true;
+      this.showAlert('✔ Objetivos cumplidos — volvé a puerto', 'attack', 5);
+      this.bannerText = 'VOLVÉ A PUERTO';
+      this.bannerTimer = 3.5;
+    }
+    if (!isNearHomePort(this.player, this.homePort, PORT_RETURN_RADIUS)) return;
+    this.tutorial?.notify('victory');
+    this.showAlert('Atraque — misión cumplida', 'attack', 2);
+    this.state = 'victory';
+  }
+
+  renderWaterCombat() {
+    if (!this.map || !this.mapCache) return;
+    const zoom = this.waterZoom || WATER_CAMERA_ZOOM;
+    const renderCam = this.camera;
+    const viewW = this.canvas.width / zoom;
+    const viewH = this.canvas.height / zoom;
+
+    drawSkyBackground(this.ctx, this.canvas.width, this.canvas.height, this.atmosphere, this.frameTime);
+
+    this.ctx.save();
+    this.ctx.scale(zoom, zoom);
+    drawMapCached(this.ctx, this.mapCache, renderCam, viewW, viewH);
+    this.ctx.translate(-renderCam.x, -renderCam.y);
+
+    if (this.homePort) {
+      if (this.waterReadyToDock) {
+        const pulse = 0.35 + Math.sin(this.frameTime * 0.008) * 0.2;
+        this.ctx.beginPath();
+        this.ctx.arc(this.homePort.x, this.homePort.y, PORT_RETURN_RADIUS, 0, Math.PI * 2);
+        this.ctx.fillStyle = `rgba(46, 204, 113, ${pulse * 0.35})`;
+        this.ctx.fill();
+        this.ctx.strokeStyle = `rgba(46, 204, 113, ${0.55 + pulse})`;
+        this.ctx.lineWidth = 2.5;
+        this.ctx.stroke();
+      }
+      this.ctx.save();
+      this.ctx.translate(this.homePort.x, this.homePort.y);
+      drawFriendlyPort(this.ctx, this.homePort.angle);
+      this.ctx.restore();
+      this.ctx.fillStyle = 'rgba(236,240,241,0.85)';
+      this.ctx.font = 'bold 11px Segoe UI, sans-serif';
+      this.ctx.textAlign = 'center';
+      this.ctx.fillText(this.homePort.name, this.homePort.x, this.homePort.y + 36);
+      if (this.waterReadyToDock) {
+        this.ctx.fillStyle = 'rgba(46, 204, 113, 0.95)';
+        this.ctx.font = 'bold 13px Segoe UI, sans-serif';
+        this.ctx.fillText('◀ VOLVER A PUERTO ▶', this.homePort.x, this.homePort.y - 48);
+      }
+    }
+
+    for (const t of this.torpedoes || []) t.draw(this.ctx);
+    for (const bullet of this.bullets) {
+      if (bullet.alive !== false) drawBullet(this.ctx, bullet);
+    }
+    for (const enemy of this.enemies) enemy.draw(this.ctx);
+    this.player.draw(this.ctx);
+    for (const ex of this.explosions) {
+      drawExplosion(this.ctx, ex.x, ex.y, ex.radius * (ex.life / 0.35));
+    }
+    this.ctx.restore();
+
+    if (this.weather?.fogActive) {
+      drawFogVision(
+        this.ctx,
+        { x: (this.player.x - renderCam.x) * zoom, y: (this.player.y - renderCam.y) * zoom },
+        { x: 0, y: 0 },
+        this.canvas.width,
+        this.canvas.height,
+        this.weather.fogIntensity,
+      );
+    }
+    this.weather?.drawOverlay(this.ctx, this.canvas.width, this.canvas.height);
+    drawAtmosphereTint(this.ctx, this.canvas.width, this.canvas.height, this.atmosphere);
+    drawAtmosphericVignette(this.ctx, this.canvas.width, this.canvas.height);
+    this.ctx.save();
+    this.ctx.scale(zoom, zoom);
+    this.effects.drawWorldMarkers(this.ctx, renderCam);
+    this.ctx.restore();
+    this.effects.drawScreenOverlay(this.ctx, this.canvas.width, this.canvas.height);
+    drawCrosshair(this.ctx, this.input.mouse.x, this.input.mouse.y);
+
+    if (this.briefingTimer > 0) {
+      drawMissionBriefing(
+        this.ctx, this.level, this.briefingTimer, this.briefingDuration,
+        this.canvas.width, this.canvas.height,
+      );
+    }
+    if (this.bannerTimer > 0) {
+      drawLevelBanner(this.ctx, this.bannerText, this.bannerTimer, this.canvas.width, this.canvas.height);
+    }
+    for (const alert of this.alerts.slice(-2)) {
+      drawWarningSign(
+        this.ctx, alert.text, alert.type, alert.timer, alert.duration,
+        this.canvas.width, this.canvas.height, this.frameTime, 0,
+      );
+    }
+
+    if (this.minimapCache && this.frameCount % 2 === 0) {
+      drawMinimap(this.minimapCtx, this.minimapCache, this.player, [], this.enemies);
+    }
+
+    const waterTutorialHint = this.tutorial?.getHint();
+    if (waterTutorialHint && this.state === 'playing' && this.briefingTimer <= 0) {
+      drawTutorialHint(
+        this.ctx, waterTutorialHint, this.canvas.width, this.canvas.height, false,
+      );
+    }
+
+    this.hud.update(
+      this.player, this.wave, this.kills, this.playerKills, this.allyKills, this.allies,
+      this.weather, this.bossActive, this.mortar,
+    );
+    this.syncWaterHudLabels();
+    this.missionTracker.update(this);
+  }
+
+  syncWaterHudLabels() {
+    const w0 = this.player?.weaponDefs?.[0]?.name || 'Cañón';
+    const w1 = this.player?.weaponDefs?.[1]?.name || 'Pesado';
+    const names = document.querySelectorAll('.weapon-slot .weapon-name');
+    if (names[0]) names[0].textContent = w0.length > 12 ? `${w0.slice(0, 11)}…` : w0;
+    if (names[1]) names[1].textContent = w1.length > 12 ? `${w1.slice(0, 11)}…` : w1;
+    if (names[2]) names[2].textContent = '—';
+    if (names[3]) names[3].textContent = '—';
+    this.player.grenades = this.player.torpedoes;
+    const rows = document.querySelectorAll('#hud .stats-box > div');
+    for (const row of rows) {
+      const label = row.querySelector('.stat-label');
+      if (label && /GRANADA|BOMBA|TORPEDO/i.test(label.textContent || '')) {
+        label.textContent = 'TORPEDOS';
+      }
+      if (label && /AVIÓN|ALIADO|BUQUE/i.test(label.textContent || '')) {
+        label.textContent = 'BUQUE';
+        const val = row.querySelector('#stat-allies');
+        if (val) val.textContent = this.player.shipName || '—';
+      }
+    }
+    const box = document.querySelector('#hud .controls-box');
+    if (box && !box.dataset.waterMode) {
+      if (!box.dataset.landHtml) box.dataset.landHtml = box.innerHTML;
+      box.dataset.waterMode = '1';
+      box.innerHTML = `
+        <div><kbd>WASD</kbd> Navegar</div>
+        <div><kbd>Mouse</kbd> Apuntar torreta</div>
+        <div><kbd>Clic</kbd> Cañones</div>
+        <div><kbd>G</kbd> Torpedos</div>
+        <div><kbd>1-2</kbd> Armas</div>
+        <div><kbd>R</kbd> Recargar</div>
+        <div><kbd>Esc</kbd> Pausa</div>
+      `;
+    }
+  }
+
   syncAirHudLabels() {
     const w0 = this.player?.weaponDefs?.[0]?.name || 'Cañón';
     const w1 = this.player?.weaponDefs?.[1]?.name || 'Misil';
@@ -931,8 +1433,8 @@ export class Game {
     }
     const box = document.querySelector('#hud .controls-box');
     if (box && !box.dataset.airMode) {
+      if (!box.dataset.landHtml) box.dataset.landHtml = box.innerHTML;
       box.dataset.airMode = '1';
-      box.dataset.landHtml = box.innerHTML;
       box.innerHTML = `
         <div><kbd>W</kbd> Despegar (en cubierta)</div>
         <div><kbd>WASD</kbd> Mover libre</div>
@@ -947,9 +1449,11 @@ export class Game {
 
   restoreLandControlsBox() {
     const box = document.querySelector('#hud .controls-box');
-    if (box?.dataset.airMode && box.dataset.landHtml) {
+    if (!box) return;
+    if ((box.dataset.airMode || box.dataset.waterMode) && box.dataset.landHtml) {
       box.innerHTML = box.dataset.landHtml;
       delete box.dataset.airMode;
+      delete box.dataset.waterMode;
       delete box.dataset.landHtml;
     }
   }
@@ -1068,7 +1572,7 @@ export class Game {
   }
 
   persistMissionSave() {
-    if (this.combatMode === 'aire') return;
+    if (this.combatMode === 'aire' || this.combatMode === 'agua') return;
     const data = this.getMissionSaveData();
     if (data) saveMission(data);
   }
@@ -1254,6 +1758,10 @@ export class Game {
       this.updateAirCombat(dt);
       return;
     }
+    if (this.combatMode === 'agua') {
+      this.updateWaterCombat(dt);
+      return;
+    }
 
     if (this.bannerTimer > 0) this.bannerTimer -= dt;
     this.weather.update(dt);
@@ -1263,7 +1771,7 @@ export class Game {
     this.updateAlerts(dt);
     this.effects.update(dt);
     this.frameTime += dt * 1000;
-    this.touch?.update(this.player, this.camera);
+    this.touch?.update(this.player, this.camera, 1);
     this.player.weatherSpread = this.weather.getSpreadBonus();
     const prevHealth = this.player.health;
     const prevX = this.player.x;
@@ -1878,6 +2386,11 @@ export class Game {
       this.frameCount = (this.frameCount || 0) + 1;
       return;
     }
+    if (this.combatMode === 'agua') {
+      this.renderWaterCombat();
+      this.frameCount = (this.frameCount || 0) + 1;
+      return;
+    }
 
     const renderCam = this.camera;
 
@@ -2094,7 +2607,9 @@ export function initGame() {
       exitGuard.arm();
       game.unlockAudio().then(() => {
         game.startLevel(levelId, null, frontId);
-        const catalog = frontId === 'aire' ? AIR_LEVELS : LEVELS;
+        const catalog = frontId === 'aire' ? AIR_LEVELS
+          : frontId === 'agua' ? WATER_LEVELS
+          : LEVELS;
         game.showBanner(catalog[levelId]?.name || 'Misión');
       });
     },
@@ -2118,7 +2633,9 @@ export function initGame() {
       clearMissionSave();
       exitGuard.arm();
       game.ensureAudio();
-      const front = game.combatMode === 'aire' ? 'aire' : 'tierra';
+      const front = game.combatMode === 'aire' || game.combatMode === 'agua'
+        ? game.combatMode
+        : 'tierra';
       game.startLevel(game.level.id, null, front);
       game.showBanner(game.level.name);
     },
@@ -2163,7 +2680,9 @@ export function initGame() {
     origUpdate(dt);
     if (game.state === 'victory') {
       exitGuard.disarm();
-      const catalogLen = game.combatMode === 'aire' ? AIR_LEVELS.length : LEVELS.length;
+      const catalogLen = game.combatMode === 'aire' ? AIR_LEVELS.length
+        : game.combatMode === 'agua' ? WATER_LEVELS.length
+        : LEVELS.length;
       const isFinal = game.level.id >= catalogLen - 1;
       const stats = game.getMissionStats();
       clearMissionSave();

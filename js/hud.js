@@ -35,6 +35,7 @@ import {
   allFrontsConquered, getFrontStatusLabel,
 } from './fronts.js';
 import { AIR_LEVELS } from './air-levels.js';
+import { WATER_LEVELS } from './water-levels.js';
 import {
   AIRCRAFT, getAircraft, loadSelectedAircraftId, saveSelectedAircraftId,
   drawAircraftPreview, isAircraftUnlocked, unlockAircraft,
@@ -416,15 +417,21 @@ export class MenuManager {
   }
 
   getActiveLevels() {
-    return this.selectedFrontId === 'aire' ? AIR_LEVELS : this.levels;
+    if (this.selectedFrontId === 'aire') return AIR_LEVELS;
+    if (this.selectedFrontId === 'agua') return WATER_LEVELS;
+    return this.levels;
   }
 
   progressKey() {
-    return this.selectedFrontId === 'aire' ? 'malvinas-air-progress' : 'malvinas-progress';
+    if (this.selectedFrontId === 'aire') return 'malvinas-air-progress';
+    if (this.selectedFrontId === 'agua') return 'malvinas-water-progress';
+    return 'malvinas-progress';
   }
 
   liberatedKey() {
-    return this.selectedFrontId === 'aire' ? 'malvinas-air-liberated' : 'malvinas-liberated';
+    if (this.selectedFrontId === 'aire') return 'malvinas-air-liberated';
+    if (this.selectedFrontId === 'agua') return 'malvinas-water-liberated';
+    return 'malvinas-liberated';
   }
 
   applyFrontSelection(frontId) {
@@ -643,7 +650,7 @@ export class MenuManager {
   }
 
   loadLiberatedForFront() {
-    if (this.selectedFrontId !== 'aire') return loadLiberatedRegions();
+    if (this.selectedFrontId === 'tierra') return loadLiberatedRegions();
     try {
       const saved = localStorage.getItem(this.liberatedKey());
       return saved ? JSON.parse(saved) : [];
@@ -662,13 +669,13 @@ export class MenuManager {
       this.unlockedLevels.push(levelId + 1);
     }
     localStorage.setItem(this.progressKey(), JSON.stringify(this.unlockedLevels));
-    if (this.selectedFrontId === 'aire') {
+    if (this.selectedFrontId === 'tierra') {
+      this.liberatedRegions = saveLiberatedRegion(levelId);
+    } else {
       const list = this.loadLiberatedForFront();
       if (!list.includes(levelId)) list.push(levelId);
       localStorage.setItem(this.liberatedKey(), JSON.stringify(list));
       this.liberatedRegions = list;
-    } else {
-      this.liberatedRegions = saveLiberatedRegion(levelId);
     }
     this.renderLevelSelect();
   }
@@ -719,7 +726,7 @@ export class MenuManager {
         div.addEventListener('click', () => {
           this.selectedLevel = level.id;
           this.renderLevelSelect();
-          if (this.selectedFrontId !== 'aire') {
+          if (this.selectedFrontId === 'tierra') {
             drawIslandsMap(this.menuMapCanvas, {
               liberatedLevels: this.liberatedRegions,
               currentLevel: this.selectedLevel,
@@ -856,7 +863,7 @@ export class MenuManager {
     }
     if (conquerMsg) {
       conquerMsg.textContent = allDone
-        ? 'Completaste Tierra, Aire y Agua. Por los que no volvieron: las islas Malvinas son argentinas.'
+        ? 'Completaste Tierra, Aire y Agua. Por el Belgrano, por los que no volvieron: las islas Malvinas son argentinas.'
         : `Ya conquistaste ${front.conquerLabel}. Ahora debés seguir por los demás ámbitos: ${remaining.map((f) => f.name).join(' o ')}.`;
     }
     if (conquerNext) {

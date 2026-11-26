@@ -1,6 +1,5 @@
 /**
- * Controles táctiles para celular y tablet.
- * Joystick izquierdo: mover | Toque en pantalla: apuntar y disparar
+ * Controles táctiles: joystick izquierdo = mover, derecho = apuntar/disparar.
  */
 export class TouchControls {
   constructor(canvas, input) {
@@ -9,11 +8,15 @@ export class TouchControls {
     this.enabled = TouchControls.shouldEnable();
     this.active = false;
     this.move = { x: 0, y: 0, active: false };
+    this.aim = { x: 0, y: 0, active: false };
     this.fire = { active: false };
     this.moveId = null;
+    this.aimId = null;
     this.fireId = null;
     this.moveOrigin = { x: 0, y: 0 };
+    this.aimOrigin = { x: 0, y: 0 };
     this.root = null;
+    this._aimJustPressed = false;
 
     if (!this.enabled) return;
 
@@ -38,6 +41,11 @@ export class TouchControls {
         <div class="touch-stick-base"></div>
         <div class="touch-stick-knob" id="touch-move-knob"></div>
         <span class="touch-label">MOVER</span>
+      </div>
+      <div id="touch-aim-zone" class="touch-zone touch-aim">
+        <div class="touch-stick-base"></div>
+        <div class="touch-stick-knob" id="touch-aim-knob"></div>
+        <span class="touch-label">APUNTAR</span>
       </div>
       <div id="touch-actions">
         <div class="touch-actions-row">
@@ -83,6 +91,8 @@ export class TouchControls {
 
     this.moveZone = document.getElementById('touch-move-zone');
     this.moveKnob = document.getElementById('touch-move-knob');
+    this.aimZone = document.getElementById('touch-aim-zone');
+    this.aimKnob = document.getElementById('touch-aim-knob');
   }
 
   bindEvents() {
@@ -92,6 +102,11 @@ export class TouchControls {
     this.moveZone.addEventListener('touchmove', (e) => this.onMoveMove(e), opts);
     this.moveZone.addEventListener('touchend', (e) => this.onMoveEnd(e), opts);
     this.moveZone.addEventListener('touchcancel', (e) => this.onMoveEnd(e), opts);
+
+    this.aimZone.addEventListener('touchstart', (e) => this.onAimStart(e), opts);
+    this.aimZone.addEventListener('touchmove', (e) => this.onAimMove(e), opts);
+    this.aimZone.addEventListener('touchend', (e) => this.onAimEnd(e), opts);
+    this.aimZone.addEventListener('touchcancel', (e) => this.onAimEnd(e), opts);
 
     this.canvas.addEventListener('touchstart', (e) => this.onFireStart(e), opts);
     this.canvas.addEventListener('touchmove', (e) => this.onFireMove(e), opts);
@@ -122,25 +137,25 @@ export class TouchControls {
     }, { passive: false });
   }
 
-  isTouchInMoveZone(touch) {
-    if (!this.moveZone) return false;
-    const rect = this.moveZone.getBoundingClientRect();
-    const pad = 12;
+  isTouchInZone(touch, el, pad = 12) {
+    if (!el) return false;
+    const rect = el.getBoundingClientRect();
     return touch.clientX >= rect.left - pad
       && touch.clientX <= rect.right + pad
       && touch.clientY >= rect.top - pad
       && touch.clientY <= rect.bottom + pad;
   }
 
+  isTouchInMoveZone(touch) {
+    return this.isTouchInZone(touch, this.moveZone, 12);
+  }
+
+  isTouchInAimZone(touch) {
+    return this.isTouchInZone(touch, this.aimZone, 12);
+  }
+
   isTouchInActionsZone(touch) {
-    const actions = document.getElementById('touch-actions');
-    if (!actions) return false;
-    const rect = actions.getBoundingClientRect();
-    const pad = 8;
-    return touch.clientX >= rect.left - pad
-      && touch.clientX <= rect.right + pad
-      && touch.clientY >= rect.top - pad
-      && touch.clientY <= rect.bottom + pad;
+    return this.isTouchInZone(touch, document.getElementById('touch-actions'), 8);
   }
 
   isMortarMode() {
@@ -157,9 +172,8 @@ export class TouchControls {
   onFireStart(e) {
     if (e.target !== this.canvas) return;
     for (const t of e.changedTouches) {
-      if (t.identifier === this.moveId) continue;
-      if (this.isTouchInMoveZone(t)) continue;
-      if (this.isTouchInActionsZone(t)) continue;
+      if (t.identifier === this.moveId || t.identifier === this.aimId) continue;
+      if (this.isTouchInMoveZone(t) || this.isTouchInAimZone(t) || this.isTouchInActionsZone(t)) continue;
       if (this.fireId !== null) continue;
       this.fireId = t.identifier;
       this.fire.active = true;
@@ -185,7 +199,7 @@ export class TouchControls {
     if (!ended && e.type !== 'touchcancel') return;
     this.fireId = null;
     this.fire.active = false;
-    this.input.mouse.down = false;
+    if (!this.aim.active) this.input.mouse.down = false;
   }
 
   stickFromTouch(touch, origin, maxR = 42) {
@@ -232,11 +246,48 @@ export class TouchControls {
     this.moveKnob.style.transform = 'translate(-50%, -50%)';
   }
 
+  onAimStart(e) {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    if (!t || this.aimId !== null) return;
+    this.aimId = t.identifier;
+    const rect = this.aimZone.getBoundingClientRect();
+    this.aimOrigin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    this.aim.active = true;
+    this._aimJustPressed = true;
+    this.applyAimStick(this.stickFromTouch(t, this.aimOrigin, 48));
+  }
+
+  onAimMove(e) {
+    e.preventDefault();
+    if (this.aimId === null) return;
+    const t = [...e.touches].find((x) => x.identifier === this.aimId);
+    if (!t) return;
+    this.applyAimStick(this.stickFromTouch(t, this.aimOrigin, 48));
+  }
+
+  onAimEnd(e) {
+    const ended = [...e.changedTouches].some((t) => t.identifier === this.aimId);
+    if (!ended && e.type !== 'touchcancel') return;
+    this.aimId = null;
+    this.aim.active = false;
+    this.aim.x = 0;
+    this.aim.y = 0;
+    this.aimKnob.style.transform = 'translate(-50%, -50%)';
+    if (!this.fire.active) this.input.mouse.down = false;
+  }
+
   applyMoveStick(stick) {
     this.move.x = stick.x;
     this.move.y = stick.y;
     this.moveKnob.style.transform = `translate(calc(-50% + ${stick.knobX}px), calc(-50% + ${stick.knobY}px))`;
     this.setMoveKeys(stick.x, stick.y);
+  }
+
+  applyAimStick(stick) {
+    this.aim.x = stick.x;
+    this.aim.y = stick.y;
+    this.aimKnob.style.transform = `translate(calc(-50% + ${stick.knobX}px), calc(-50% + ${stick.knobY}px))`;
   }
 
   setMoveKeys(x, y) {
@@ -247,10 +298,63 @@ export class TouchControls {
     this.input.keys.KeyD = x > th;
   }
 
-  update(player, camera) {
+  /**
+   * Apunta desde el jugador según el stick derecho.
+   * Si el stick supera el umbral, dispara.
+   * @param {number} [zoom=1] zoom de cámara (aire/agua)
+   */
+  update(player, camera, zoom = 1) {
     if (!this.enabled || !player) return;
+
+    if (this.aim.active) {
+      const mag = Math.hypot(this.aim.x, this.aim.y);
+      if (mag > 0.12) {
+        const ang = Math.atan2(this.aim.y, this.aim.x);
+        const screenDist = 160;
+        const z = zoom || 1;
+        const sx = (player.x - camera.x) * z;
+        const sy = (player.y - camera.y) * z;
+        this.input.mouse.x = sx + Math.cos(ang) * screenDist;
+        this.input.mouse.y = sy + Math.sin(ang) * screenDist;
+        if (mag > 0.32 && !this.isMortarMode()) {
+          if (this._aimJustPressed) {
+            this.input.mouse.justPressed = true;
+            this._aimJustPressed = false;
+          }
+          this.input.mouse.down = true;
+        } else if (!this.fire.active) {
+          this.input.mouse.down = false;
+        }
+      }
+    }
+
     if (this.fire.active && !this.isMortarMode()) {
       this.input.mouse.down = true;
+    }
+  }
+
+  /** Cambia etiquetas de botones según el frente. */
+  setCombatMode(mode) {
+    if (!this.root) return;
+    const g = this.root.querySelector('[data-key="KeyG"] .touch-btn-lbl');
+    const e = this.root.querySelector('[data-key="KeyE"] .touch-btn-lbl');
+    const m = this.root.querySelector('.touch-btn-mortar');
+    const f = this.root.querySelector('[data-key="KeyF"]');
+    if (mode === 'aire') {
+      if (g) g.textContent = 'Bomba';
+      if (e) e.textContent = '—';
+      if (m) m.style.display = 'none';
+      if (f) f.style.display = 'none';
+    } else if (mode === 'agua') {
+      if (g) g.textContent = 'Torpedo';
+      if (e) e.textContent = '—';
+      if (m) m.style.display = 'none';
+      if (f) f.style.display = 'none';
+    } else {
+      if (g) g.textContent = 'Granada';
+      if (e) e.textContent = 'Rescatar';
+      if (m) m.style.display = '';
+      if (f) f.style.display = '';
     }
   }
 }

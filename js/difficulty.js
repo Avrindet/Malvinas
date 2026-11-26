@@ -99,7 +99,7 @@ export function getDifficultyLabel(id = activeId) {
 }
 
 export function applyPlayerDifficulty(player, mods = activeModifiers) {
-  if (player?.isAircraft) {
+  if (player?.isAircraft || player?.isWaterCraft) {
     const baseHp = player.baseMaxHealth || 100;
     player.maxHealth = Math.max(40, Math.round(baseHp * (mods.playerHealth / 100)));
     player.health = player.maxHealth;
@@ -109,6 +109,9 @@ export function applyPlayerDifficulty(player, mods = activeModifiers) {
     }
     if (typeof player.baseBombs === 'number') {
       player.bombs = Math.max(1, Math.round(player.baseBombs * (mods.grenades / 4)));
+    }
+    if (typeof player.baseTorpedoes === 'number') {
+      player.torpedoes = Math.max(1, Math.round(player.baseTorpedoes * (mods.grenades / 4)));
     }
     return;
   }

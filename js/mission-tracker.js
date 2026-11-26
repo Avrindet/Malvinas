@@ -27,7 +27,7 @@ export function evaluateMissionProgress(game) {
     const airPrimary = [
       {
         id: 'survive',
-        text: 'Mantener el A-4 Skyhawk en vuelo',
+        text: 'Mantener el avión en vuelo',
         done: !!game.player?.alive,
         required: true,
       },
@@ -43,10 +43,52 @@ export function evaluateMissionProgress(game) {
         done: game.bossDefeated,
         required: true,
       },
+      {
+        id: 'return',
+        text: 'Volver al ARA 25 de Mayo',
+        done: !!game.airReadyToLand && game.state === 'victory',
+        required: true,
+      },
     ];
+    // Marcar retorno como listo cuando ya se puede aterrizar (progreso visual)
+    if (game.airReadyToLand) airPrimary[3].done = true;
     const requiredTotal = airPrimary.length;
     const requiredDone = airPrimary.filter((o) => o.done).length;
     return { primary: airPrimary, bonus: [], requiredDone, requiredTotal };
+  }
+
+  if (game.combatMode === 'agua') {
+    const bossName = level.boss?.name ?? 'jefe naval';
+    /** @type {MissionObjective[]} */
+    const waterPrimary = [
+      {
+        id: 'survive',
+        text: 'Mantener el buque a flote',
+        done: !!game.player?.alive,
+        required: true,
+      },
+      {
+        id: 'waves',
+        text: `Repeler oleadas navales (${wavesCompleted}/${wavesTotal})`,
+        done: wavesDone,
+        required: true,
+      },
+      {
+        id: 'boss',
+        text: `Hundir al jefe: ${bossName}`,
+        done: game.bossDefeated,
+        required: true,
+      },
+      {
+        id: 'return',
+        text: 'Volver a puerto argentino',
+        done: !!game.waterReadyToDock,
+        required: true,
+      },
+    ];
+    const requiredTotal = waterPrimary.length;
+    const requiredDone = waterPrimary.filter((o) => o.done).length;
+    return { primary: waterPrimary, bonus: [], requiredDone, requiredTotal };
   }
 
   const totalAllies = game.allies.length;

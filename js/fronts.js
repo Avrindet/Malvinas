@@ -83,8 +83,8 @@ export const FRONTS = {
     iconHtml: ICON_AGUA,
     shortLabel: 'Agua',
     title: 'Campaña naval',
-    description: 'Combate en el mar: patrullas, desembarco y control de las aguas del archipiélago. (Tutorial naval ya preparado.)',
-    status: 'coming_soon',
+    description: 'Navegá el ARA Guerrico en memoria del Belgrano y de quienes no volvieron del Atlántico Sur.',
+    status: 'playable',
     conquerLabel: 'el agua',
   },
 };

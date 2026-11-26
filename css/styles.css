@@ -1427,8 +1427,18 @@ button:hover {
   background: rgba(231, 76, 60, 0.55);
 }
 
-/* legacy — ya no se usa el joystick derecho */
-.touch-aim { display: none; }
+/* Stick derecho: apuntar / disparar (tierra y agua) */
+.touch-aim {
+  right: 12px;
+  bottom: 118px;
+  width: 118px;
+  height: 118px;
+  display: block;
+}
+
+body.combat-aire .touch-aim {
+  display: none;
+}
 
 .touch-label {
   position: absolute;
@@ -1572,6 +1582,13 @@ body.mortar-mode .touch-btn-mortar {
     width: 92px;
     height: 92px;
     left: 6px;
+    bottom: 132px;
+  }
+
+  .touch-aim {
+    width: 92px;
+    height: 92px;
+    right: 6px;
     bottom: 132px;
   }
 
