@@ -1427,17 +1427,112 @@ button:hover {
   background: rgba(231, 76, 60, 0.55);
 }
 
-/* Stick derecho: apuntar / disparar (tierra y agua) */
-.touch-aim {
-  right: 12px;
+/* Cluster derecho: AUTO + disparar + stick apuntar (tierra y agua) */
+.touch-aim-cluster {
+  position: absolute;
+  right: 10px;
   bottom: 118px;
+  width: 118px;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+body.combat-aire .touch-aim-cluster {
+  display: none;
+}
+
+.touch-auto-toggle {
+  pointer-events: auto;
+  touch-action: manipulation;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+  font-family: inherit;
+  padding: 5px 8px;
+  min-width: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.touch-auto-title {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.touch-auto-state {
+  font-size: 12px;
+  font-weight: 700;
+  color: #e74c3c;
+}
+
+.touch-auto-toggle.active {
+  border-color: rgba(46, 204, 113, 0.7);
+  background: rgba(20, 80, 45, 0.75);
+}
+
+.touch-auto-toggle.active .touch-auto-state {
+  color: #2ecc71;
+}
+
+.touch-fire-btn {
+  pointer-events: auto;
+  touch-action: none;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  background: rgba(192, 57, 43, 0.78);
+  color: #fff;
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+.touch-fire-btn[hidden] {
+  display: none !important;
+}
+
+.touch-fire-btn.pressed,
+.touch-fire-btn:active {
+  background: rgba(231, 76, 60, 0.95);
+  transform: scale(0.94);
+}
+
+.touch-fire-btn-key {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.touch-fire-btn-lbl {
+  font-size: 8px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.touch-aim {
+  position: relative;
+  right: auto;
+  bottom: auto;
   width: 118px;
   height: 118px;
   display: block;
+  pointer-events: auto;
 }
 
-body.combat-aire .touch-aim {
-  display: none;
+#touch-controls.auto-fire-on .touch-aim .touch-label::after {
+  content: ' + FUEGO';
 }
 
 .touch-label {
@@ -1585,11 +1680,26 @@ body.mortar-mode .touch-btn-mortar {
     bottom: 132px;
   }
 
+  .touch-aim-cluster {
+    right: 6px;
+    bottom: 132px;
+    width: 92px;
+    gap: 6px;
+  }
+
   .touch-aim {
     width: 92px;
     height: 92px;
-    right: 6px;
-    bottom: 132px;
+  }
+
+  .touch-fire-btn {
+    width: 60px;
+    height: 60px;
+  }
+
+  .touch-auto-toggle {
+    min-width: 48px;
+    padding: 4px 6px;
   }
 
   #touch-actions {

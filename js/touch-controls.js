@@ -1,6 +1,9 @@
 /**
- * Controles táctiles: joystick izquierdo = mover, derecho = apuntar/disparar.
+ * Controles táctiles: joystick izquierdo = mover, derecho = apuntar.
+ * Disparo automático del stick (opcional) o botón DISPARAR.
  */
+const AUTO_FIRE_KEY = 'malvinas-touch-auto-fire';
+
 export class TouchControls {
   constructor(canvas, input) {
     this.canvas = canvas;
@@ -13,10 +16,12 @@ export class TouchControls {
     this.moveId = null;
     this.aimId = null;
     this.fireId = null;
+    this.btnFireId = null;
     this.moveOrigin = { x: 0, y: 0 };
     this.aimOrigin = { x: 0, y: 0 };
     this.root = null;
     this._aimJustPressed = false;
+    this.autoFire = TouchControls.loadAutoFire();
 
     if (!this.enabled) return;
 
@@ -24,6 +29,7 @@ export class TouchControls {
     document.body.classList.add('touch-mode');
     this.buildUI();
     this.bindEvents();
+    this.syncAutoFireUi();
   }
 
   static shouldEnable() {
@@ -31,6 +37,26 @@ export class TouchControls {
     const touch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
     const narrow = window.innerWidth <= 900;
     return (coarse && touch) || (touch && narrow);
+  }
+
+  static loadAutoFire() {
+    try {
+      const raw = localStorage.getItem(AUTO_FIRE_KEY);
+      if (raw === '1') return true;
+      if (raw === '0') return false;
+    } catch {
+      /* ignore */
+    }
+    // Por defecto: solo apuntar (menos gasto de munición)
+    return false;
+  }
+
+  static saveAutoFire(value) {
+    try {
+      localStorage.setItem(AUTO_FIRE_KEY, value ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
   }
 
   buildUI() {
@@ -42,10 +68,20 @@ export class TouchControls {
         <div class="touch-stick-knob" id="touch-move-knob"></div>
         <span class="touch-label">MOVER</span>
       </div>
-      <div id="touch-aim-zone" class="touch-zone touch-aim">
-        <div class="touch-stick-base"></div>
-        <div class="touch-stick-knob" id="touch-aim-knob"></div>
-        <span class="touch-label">APUNTAR</span>
+      <div id="touch-aim-cluster" class="touch-aim-cluster">
+        <button type="button" id="touch-auto-fire-toggle" class="touch-auto-toggle" aria-pressed="false">
+          <span class="touch-auto-title">AUTO</span>
+          <span class="touch-auto-state" id="touch-auto-fire-state">OFF</span>
+        </button>
+        <button type="button" id="touch-fire-btn" class="touch-fire-btn" aria-label="Disparar">
+          <span class="touch-fire-btn-key">●</span>
+          <span class="touch-fire-btn-lbl">DISPARAR</span>
+        </button>
+        <div id="touch-aim-zone" class="touch-zone touch-aim">
+          <div class="touch-stick-base"></div>
+          <div class="touch-stick-knob" id="touch-aim-knob"></div>
+          <span class="touch-label">APUNTAR</span>
+        </div>
       </div>
       <div id="touch-actions">
         <div class="touch-actions-row">
@@ -93,6 +129,9 @@ export class TouchControls {
     this.moveKnob = document.getElementById('touch-move-knob');
     this.aimZone = document.getElementById('touch-aim-zone');
     this.aimKnob = document.getElementById('touch-aim-knob');
+    this.fireBtn = document.getElementById('touch-fire-btn');
+    this.autoToggle = document.getElementById('touch-auto-fire-toggle');
+    this.autoStateEl = document.getElementById('touch-auto-fire-state');
   }
 
   bindEvents() {
@@ -107,6 +146,20 @@ export class TouchControls {
     this.aimZone.addEventListener('touchmove', (e) => this.onAimMove(e), opts);
     this.aimZone.addEventListener('touchend', (e) => this.onAimEnd(e), opts);
     this.aimZone.addEventListener('touchcancel', (e) => this.onAimEnd(e), opts);
+
+    this.fireBtn.addEventListener('touchstart', (e) => this.onBtnFireStart(e), opts);
+    this.fireBtn.addEventListener('touchend', (e) => this.onBtnFireEnd(e), opts);
+    this.fireBtn.addEventListener('touchcancel', (e) => this.onBtnFireEnd(e), opts);
+
+    this.autoToggle.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.setAutoFire(!this.autoFire);
+    }, opts);
+    this.autoToggle.addEventListener('click', (e) => {
+      e.preventDefault();
+      this.setAutoFire(!this.autoFire);
+    });
 
     this.canvas.addEventListener('touchstart', (e) => this.onFireStart(e), opts);
     this.canvas.addEventListener('touchmove', (e) => this.onFireMove(e), opts);
@@ -137,8 +190,30 @@ export class TouchControls {
     }, { passive: false });
   }
 
+  setAutoFire(enabled) {
+    this.autoFire = !!enabled;
+    TouchControls.saveAutoFire(this.autoFire);
+    this.syncAutoFireUi();
+    // Al pasar a solo apuntar, soltar disparo del stick
+    if (!this.autoFire && !this.fire.active && this.btnFireId === null) {
+      this.input.mouse.down = false;
+    }
+  }
+
+  syncAutoFireUi() {
+    if (!this.root) return;
+    this.root.classList.toggle('auto-fire-on', this.autoFire);
+    this.root.classList.toggle('auto-fire-off', !this.autoFire);
+    if (this.autoToggle) {
+      this.autoToggle.setAttribute('aria-pressed', this.autoFire ? 'true' : 'false');
+      this.autoToggle.classList.toggle('active', this.autoFire);
+    }
+    if (this.autoStateEl) this.autoStateEl.textContent = this.autoFire ? 'ON' : 'OFF';
+    if (this.fireBtn) this.fireBtn.hidden = this.autoFire;
+  }
+
   isTouchInZone(touch, el, pad = 12) {
-    if (!el) return false;
+    if (!el || el.hidden) return false;
     const rect = el.getBoundingClientRect();
     return touch.clientX >= rect.left - pad
       && touch.clientX <= rect.right + pad
@@ -154,8 +229,13 @@ export class TouchControls {
     return this.isTouchInZone(touch, this.aimZone, 12);
   }
 
+  isTouchInFireBtn(touch) {
+    return this.isTouchInZone(touch, this.fireBtn, 8);
+  }
+
   isTouchInActionsZone(touch) {
-    return this.isTouchInZone(touch, document.getElementById('touch-actions'), 8);
+    return this.isTouchInZone(touch, document.getElementById('touch-actions'), 8)
+      || this.isTouchInZone(touch, document.getElementById('touch-aim-cluster'), 8);
   }
 
   isMortarMode() {
@@ -169,11 +249,36 @@ export class TouchControls {
     this.input.mouse.y = (touch.clientY - rect.top) * this.input.scaleY;
   }
 
+  onBtnFireStart(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (this.autoFire || this.isMortarMode()) return;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    this.btnFireId = t.identifier;
+    this.fire.active = true;
+    this.input.mouse.justPressed = true;
+    this.input.mouse.down = true;
+    this.fireBtn?.classList.add('pressed');
+  }
+
+  onBtnFireEnd(e) {
+    const ended = [...e.changedTouches].some((t) => t.identifier === this.btnFireId);
+    if (!ended && e.type !== 'touchcancel') return;
+    this.btnFireId = null;
+    this.fireBtn?.classList.remove('pressed');
+    // Si el canvas no está disparando, soltar
+    if (this.fireId === null) {
+      this.fire.active = false;
+      if (!(this.autoFire && this.aim.active)) this.input.mouse.down = false;
+    }
+  }
+
   onFireStart(e) {
     if (e.target !== this.canvas) return;
     for (const t of e.changedTouches) {
-      if (t.identifier === this.moveId || t.identifier === this.aimId) continue;
-      if (this.isTouchInMoveZone(t) || this.isTouchInAimZone(t) || this.isTouchInActionsZone(t)) continue;
+      if (t.identifier === this.moveId || t.identifier === this.aimId || t.identifier === this.btnFireId) continue;
+      if (this.isTouchInMoveZone(t) || this.isTouchInAimZone(t) || this.isTouchInActionsZone(t) || this.isTouchInFireBtn(t)) continue;
       if (this.fireId !== null) continue;
       this.fireId = t.identifier;
       this.fire.active = true;
@@ -198,8 +303,10 @@ export class TouchControls {
     const ended = [...e.changedTouches].some((t) => t.identifier === this.fireId);
     if (!ended && e.type !== 'touchcancel') return;
     this.fireId = null;
-    this.fire.active = false;
-    if (!this.aim.active) this.input.mouse.down = false;
+    if (this.btnFireId === null) {
+      this.fire.active = false;
+      if (!(this.autoFire && this.aim.active)) this.input.mouse.down = false;
+    }
   }
 
   stickFromTouch(touch, origin, maxR = 42) {
@@ -274,7 +381,7 @@ export class TouchControls {
     this.aim.x = 0;
     this.aim.y = 0;
     this.aimKnob.style.transform = 'translate(-50%, -50%)';
-    if (!this.fire.active) this.input.mouse.down = false;
+    if (!this.fire.active && this.btnFireId === null) this.input.mouse.down = false;
   }
 
   applyMoveStick(stick) {
@@ -300,7 +407,7 @@ export class TouchControls {
 
   /**
    * Apunta desde el jugador según el stick derecho.
-   * Si el stick supera el umbral, dispara.
+   * Con AUTO ON, el stick también dispara; con AUTO OFF, solo apunta.
    * @param {number} [zoom=1] zoom de cámara (aire/agua)
    */
   update(player, camera, zoom = 1) {
@@ -316,19 +423,22 @@ export class TouchControls {
         const sy = (player.y - camera.y) * z;
         this.input.mouse.x = sx + Math.cos(ang) * screenDist;
         this.input.mouse.y = sy + Math.sin(ang) * screenDist;
-        if (mag > 0.32 && !this.isMortarMode()) {
+
+        if (this.autoFire && mag > 0.32 && !this.isMortarMode()) {
           if (this._aimJustPressed) {
             this.input.mouse.justPressed = true;
             this._aimJustPressed = false;
           }
           this.input.mouse.down = true;
-        } else if (!this.fire.active) {
+        } else if (!this.fire.active && this.btnFireId === null) {
           this.input.mouse.down = false;
         }
+      } else if (!this.fire.active && this.btnFireId === null) {
+        this.input.mouse.down = false;
       }
     }
 
-    if (this.fire.active && !this.isMortarMode()) {
+    if ((this.fire.active || this.btnFireId !== null) && !this.isMortarMode()) {
       this.input.mouse.down = true;
     }
   }
@@ -340,21 +450,25 @@ export class TouchControls {
     const e = this.root.querySelector('[data-key="KeyE"] .touch-btn-lbl');
     const m = this.root.querySelector('.touch-btn-mortar');
     const f = this.root.querySelector('[data-key="KeyF"]');
+    const cluster = document.getElementById('touch-aim-cluster');
     if (mode === 'aire') {
       if (g) g.textContent = 'Bomba';
       if (e) e.textContent = '—';
       if (m) m.style.display = 'none';
       if (f) f.style.display = 'none';
+      if (cluster) cluster.style.display = 'none';
     } else if (mode === 'agua') {
       if (g) g.textContent = 'Torpedo';
       if (e) e.textContent = '—';
       if (m) m.style.display = 'none';
       if (f) f.style.display = 'none';
+      if (cluster) cluster.style.display = '';
     } else {
       if (g) g.textContent = 'Granada';
       if (e) e.textContent = 'Rescatar';
       if (m) m.style.display = '';
       if (f) f.style.display = '';
+      if (cluster) cluster.style.display = '';
     }
   }
 }

@@ -68,7 +68,7 @@ export async function promptInstall() {
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js?v=17').then((reg) => {
+    navigator.serviceWorker.register('sw.js?v=18').then((reg) => {
       reg.addEventListener('updatefound', () => {
         const worker = reg.installing;
         if (!worker) return;
